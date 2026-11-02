@@ -167,6 +167,12 @@ LAN plan and the MikroTik side are in the briefing and gateway repos.
 | tbd | `immich` | LXC + Docker | tbd | tbd | tbd | tbd | tbd | tbd | tbd | photo library | `immich` |
 | tbd | `jellyfin` | LXC + Docker | tbd | tbd | tbd | tbd | tbd | tbd | tbd | media server | `jellyfin` |
 
+**Vaultwarden configuration:** Docker Compose project in `/opt/vaultwarden` inside CT 102
+(`vaultwarden/server:1.37.4-alpine`, container port 80 published on 8080, data in `/opt/vaultwarden/data`). Since
+2026-11-02 sign-ups are **disabled** (`SIGNUPS_ALLOWED: "false"`); new accounts can only come from organization
+invitations (`INVITATIONS_ALLOWED` is left at its default, `true`). The admin panel is off (`ADMIN_TOKEN` unset), so
+no `config.json` overrides these environment variables.
+
 The `immich` and `jellyfin` rows are documented per the operator as LXC + Docker guests like `vaultwarden`.
 They were **not visible in the API on 2026-11-02** (only vmids 100 to 102 exist), so vmid, node, sizing and IP are
 `tbd` and must be filled in once the containers are confirmed.
