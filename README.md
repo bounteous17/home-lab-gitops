@@ -7,7 +7,7 @@ node OS preparation and the procedures to install, upgrade, join and rotate node
 >
 > | Topic | Owner |
 > |---|---|
-> | Lab CIDRs, `<service>.begoodguys.ovh` catalog, hardware inventory & energy, general security | `home-lab-briefing` |
+> | Lab CIDRs and the address plan, `<service>.begoodguys.ovh` catalog, hardware inventory & energy, general security | `home-lab-briefing` |
 > | The control-plane VM as a Proxmox guest (vmid 100, HA, backups, 2-node quorum risk) | `home-lab-proxmox-ansible` |
 > | DHCP reservations, NAT, firewall | `home-lab-mikrotik-gateway-iac` |
 > | Argo CD and every workload/app running on the cluster | `home-lab-k3s-argocd` |
@@ -16,6 +16,11 @@ node OS preparation and the procedures to install, upgrade, join and rotate node
 >
 > Status of this phase: documentation only, written **as if the target design is fully in place**. No Ansible code
 > exists yet. Section [Known drift](#known-drift-observed-vs-target) lists where the live agents currently differ.
+>
+> **Addresses.** Node addresses follow the lab address plan owned by `home-lab-briefing` (README, "Network plan";
+> <https://github.com/bounteous17/home-lab-briefing>): VMs `.30-.49`, Raspberry Pis `.50-.59` (alphabetical), LXCs
+> `.10-.29`. The DHCP reservations themselves are owned by `home-lab-mikrotik-gateway-iac`. The LAN was re-addressed on
+> 2026-11-14; see the first row of [Known drift](#known-drift-observed-vs-target) for what that did not cover.
 
 ## Topology
 
@@ -23,14 +28,14 @@ node OS preparation and the procedures to install, upgrade, join and rotate node
 flowchart LR
     user([Client]) -->|HTTPS 443| npm
     subgraph proxmox["Proxmox (node octopus)"]
-        npm["Nginx Proxy Manager LXC<br/>192.168.11.50<br/>TLS termination for *.begoodguys.ovh"]
-        cp["k3s-control-plane (VM 100)<br/>192.168.11.47<br/>k3s server, Arch Linux"]
+        npm["Nginx Proxy Manager LXC<br/>192.168.11.10<br/>TLS termination for *.begoodguys.ovh"]
+        cp["k3s-control-plane (VM 100)<br/>192.168.11.30<br/>k3s server, Arch Linux"]
     end
     subgraph pis["Raspberry Pi 4 agents (Debian 13)"]
-        lion["lion 192.168.11.150"]
-        eagle["eagle 192.168.11.151"]
-        shark["shark 192.168.11.49"]
-        penguin["penguin 192.168.11.48"]
+        lion["lion 192.168.11.51"]
+        eagle["eagle 192.168.11.50"]
+        shark["shark 192.168.11.53"]
+        penguin["penguin 192.168.11.52"]
     end
     npm -->|HTTP to Traefik :80, all 4 Pis as upstreams| lion & eagle & shark & penguin
     lion & eagle & shark & penguin -->|k3s supervisor/API :6443| cp
@@ -39,7 +44,7 @@ flowchart LR
 
 | Path | Description |
 |---|---|
-| Cluster control | Agents connect to the server at `https://192.168.11.47:6443` (supervisor + kube-apiserver). |
+| Cluster control | Agents connect to the server at `https://192.168.11.30:6443` (supervisor + kube-apiserver). Target design: not currently working, see [Known drift](#known-drift-observed-vs-target). |
 | Ingress (north–south) | Client → NPM (TLS terminated) → plain HTTP to Traefik on any of the four Pi IPs (ServiceLB; all four are NPM upstreams) → pod. |
 | Pod traffic (east–west) | Flannel VXLAN overlay between all nodes (UDP 8472). |
 
@@ -47,14 +52,16 @@ flowchart LR
 
 | Node | Role | Host | Address | OS | Arch | Resources |
 |---|---|---|---|---|---|---|
-| `k3s-control-plane` | server (control plane, embedded SQLite datastore; runs no workloads) | Proxmox VM 100 on `octopus` | 192.168.11.47 (DHCP) | Arch Linux | amd64 | 1 vCPU, 2 GiB RAM, 20 GB disk |
-| `lion` | agent | Raspberry Pi 4 Model B 4 GB | 192.168.11.150 | Debian 13 (trixie), RPi kernel 6.18 | arm64 | 4 cores, 4 GB, 64 GB microSD |
-| `eagle` | agent | Raspberry Pi 4 Model B 4 GB | 192.168.11.151 | Debian 13 (trixie), RPi kernel 6.18 | arm64 | 4 cores, 4 GB, 64 GB microSD |
-| `shark` | agent | Raspberry Pi 4 Model B 4 GB | 192.168.11.49 | Debian 13 (trixie), RPi kernel 6.18 | arm64 | 4 cores, 4 GB, 64 GB microSD |
-| `penguin` | agent | Raspberry Pi 4 Model B 4 GB | 192.168.11.48 | Debian 13 (trixie), RPi kernel 6.18 | arm64 | 4 cores, 4 GB, 64 GB microSD |
+| `k3s-control-plane` | server (control plane, embedded SQLite datastore; runs no workloads) | Proxmox VM 100 on `octopus` | 192.168.11.30 (DHCP reservation) | Arch Linux | amd64 | 1 vCPU, 2 GiB RAM, 20 GB disk |
+| `lion` | agent | Raspberry Pi 4 Model B 4 GB | 192.168.11.51 (DHCP reservation) | Debian 13 (trixie), RPi kernel 6.18 | arm64 | 4 cores, 4 GB, 64 GB microSD |
+| `eagle` | agent | Raspberry Pi 4 Model B 4 GB | 192.168.11.50 (DHCP reservation) | Debian 13 (trixie), RPi kernel 6.18 | arm64 | 4 cores, 4 GB, 64 GB microSD |
+| `shark` | agent | Raspberry Pi 4 Model B 4 GB | 192.168.11.53 (DHCP reservation) | Debian 13 (trixie), RPi kernel 6.18 | arm64 | 4 cores, 4 GB, 64 GB microSD |
+| `penguin` | agent | Raspberry Pi 4 Model B 4 GB | 192.168.11.52 (DHCP reservation) | Debian 13 (trixie), RPi kernel 6.18 | arm64 | 4 cores, 4 GB, 64 GB microSD |
 
 - Addresses come from the MikroTik DHCP server (reservations and leases are owned by
-  `home-lab-mikrotik-gateway-iac`); nodes never use static in-OS addressing.
+  `home-lab-mikrotik-gateway-iac`); nodes never use static in-OS addressing. The ranges come from the address plan in
+  `home-lab-briefing` (VMs `.30-.49`, Pis `.50-.59` alphabetical: eagle, lion, penguin, shark). Addresses verified on
+  the router leases on 2026-11-14.
 - **Hostname convention:** every Pi is named `home-lab-k3s-cluster-prod-<animal>` (e.g.
   `home-lab-k3s-cluster-prod-lion`); the Kubernetes node name equals the hostname. The animal short names in the
   table above are used in prose only. The control plane is `k3s-control-plane`.
@@ -82,7 +89,7 @@ flowchart LR
 | Cluster DNS | CoreDNS at `10.43.0.10`, domain `cluster.local` |
 | CNI | Flannel, `vxlan` backend (k3s default) |
 | Network policy | k3s embedded network-policy controller (default) |
-| Join endpoint | `https://192.168.11.47:6443` |
+| Join endpoint | `https://192.168.11.30:6443` (target; see [Known drift](#known-drift-observed-vs-target)) |
 | Join credential | Cluster token, stored in **Vaultwarden** and, at runtime, in `/etc/rancher/k3s/config.yaml` (mode 0600) on each node. **Never committed.** |
 | Monitoring | Bundled metrics-server only (Prometheus/Grafana are on the [roadmap](#roadmap)) |
 
@@ -94,13 +101,13 @@ write-kubeconfig-mode: "0600"
 node-taint:
   - node-role.kubernetes.io/control-plane=true:NoSchedule
 tls-san:
-  - 192.168.11.47
+  - 192.168.11.30
 ```
 
 Agent `/etc/rancher/k3s/config.yaml` (shape only; `token` is injected at deploy time from Vaultwarden):
 
 ```yaml
-server: https://192.168.11.47:6443
+server: https://192.168.11.30:6443
 node-name: home-lab-k3s-cluster-prod-<animal>
 node-label:
   - node-role.kubernetes.io/worker=true
@@ -156,17 +163,17 @@ k3s ships these packaged components; none is disabled.
 > Procedures are the contract for the future Ansible roles. Each is idempotent in intent.
 
 ### Install the server
-1. Prepare the OS (modules, sysctl, hostname `k3s-control-plane`, DHCP address 192.168.11.47).
+1. Prepare the OS (modules, sysctl, hostname `k3s-control-plane`, DHCP reservation 192.168.11.30; include it in `tls-san`).
 2. Write `/etc/rancher/k3s/config.yaml` (above).
 3. Run the installer pinned to `v1.35.0+k3s1` (`INSTALL_K3S_EXEC=server`).
 4. Verify `kubectl get nodes` and that the apiserver answers on `:6443`.
 5. Store the cluster token in Vaultwarden; fetch the kubeconfig with `0600` permissions.
 
 ### Join an agent
-1. Flash Debian 13 (RPi image) to the microSD; set the hostname; ensure the DHCP reservation exists.
+1. Flash Debian 13 (RPi image) to the microSD; set the hostname; ensure the DHCP reservation exists (Pi range `.50-.59`, see the address plan in `home-lab-briefing`).
 2. Append the cgroup flags to `cmdline.txt` and **reboot** (they only apply at boot).
 3. Set the hostname to `home-lab-k3s-cluster-prod-<animal>` and write the agent `config.yaml` (server URL
-   `https://192.168.11.47:6443`, token from Vaultwarden, node-name = hostname, labels).
+   `https://192.168.11.30:6443`, token from Vaultwarden, node-name = hostname, labels).
 4. Install k3s pinned to the same version (`INSTALL_K3S_EXEC=agent`).
 5. Verify the node is `Ready` and labelled; then add it as an NPM upstream.
 
@@ -215,11 +222,20 @@ before rebooting it.
 
 ## Known drift (observed vs target)
 
-Read-only inspection of `lion` and `eagle` (2026-11-02) found:
+**Re-addressing (2026-11-14), cluster join expected to be broken.** The control plane and the Pis were re-addressed on
+2026-11-14 at the **DHCP level only** (new reservations on the MikroTik; see the address plan in `home-lab-briefing`):
+control plane `.47` to `.30`; eagle `.151` to `.50`, lion `.150` to `.51`, penguin `.48` to `.52`, shark `.49` to `.53`.
+Nothing inside the cluster was changed to match. The server certificate `tls-san` has **not** been updated for
+`192.168.11.30`, and the agents (`shark`, `penguin` and the already broken `lion`/`eagle`) have **not** been re-pointed
+to the new endpoint `https://192.168.11.30:6443`. Until the operator does both, the cluster join is expected to be
+broken and the documented target values below are not in effect. Also, the NPM upstream addresses for the four Pis are
+not verified after the change.
+
+Read-only inspection of `lion` and `eagle` (2026-11-02, before the re-addressing; they were then at `.150`/`.151`) found:
 
 | Finding | Target |
 |---|---|
-| `lion` and `eagle` run `k3s-agent` with `--server https://192.168.11.50:6443`. That is a **legacy** setting: .50 was the old k3s server before the move to Proxmox and is now the Nginx Proxy Manager LXC. The services are stuck in `activating` (>16 000 restarts) with `failed to get CA certs … EOF`, so they are not joined. The operator will re-point them. | `https://192.168.11.47:6443` |
+| `lion` and `eagle` run `k3s-agent` with `--server https://192.168.11.50:6443`. That is a **legacy** setting: `.50` was the old k3s server before the move to Proxmox; at inspection time it was the Nginx Proxy Manager LXC, and since 2026-11-14 it is **eagle's own address** (NPM moved to `.10`). The services are stuck in `activating` (>16 000 restarts) with `failed to get CA certs … EOF`, so they are not joined. The operator will re-point them (configuration is currently misconfigured and will be fixed later). | `https://192.168.11.30:6443` |
 | `lion` and `eagle` use the short hostnames `lion` / `eagle`. | `home-lab-k3s-cluster-prod-lion` / `-eagle` (rename, then re-join with matching `node-name`). |
 | Agents are configured through CLI flags in the unit plus a token env file; there is no `/etc/rancher/k3s/config.yaml`. | Config in `/etc/rancher/k3s/config.yaml` managed by Ansible. |
 | `net.ipv4.ip_forward=0` at inspection time (k3s is not running long enough to set it). | `1`. |
