@@ -1,7 +1,7 @@
 # home-lab-mikrotik-gateway-iac
 
 Documentation of the MikroTik gateway that fronts the home lab, captured **as it is configured today**
-(RouterOS 7.24.4, snapshot taken 2026-11-02). IaC for this router is a later phase; this README is the
+(RouterOS 7.24.4, snapshot taken 2026-11-02; DHCP and NAT sections updated 2026-11-14 for the lab re-addressing). IaC for this router is a later phase; this README is the
 reference the IaC will be built (and verified) against.
 
 > **Scope.** This repo owns the *router view* only: ports, bridges, DHCP, DNS, firewall/NAT, WireGuard and the
@@ -72,7 +72,7 @@ flowchart TB
         SW["5-port unmanaged 1 GbE switch"]
         PVE["Proxmox mini PCs<br/>.100 / .101 (static)"]
         NPM["Nginx Proxy Manager + LXC/VM backends<br/>(on Proxmox)"]
-        K3S["k3s control-plane VM .47<br/>k3s agents: Raspberry Pis"]
+        K3S["k3s control-plane VM .30<br/>k3s agents: Raspberry Pis .50-.53"]
         SW --- PVE
         SW --- K3S
         PVE --- NPM
@@ -180,37 +180,42 @@ A `/interface wifi security` profile exists but there is no `wifi` package insta
 | Server | Interface | Pool | Lease time | DNS handed to clients | Gateway |
 |---|---|---|---|---|---|
 | `dhcp1` | `bridge-people` | 192.168.10.2–.254 | 10 m | 1.1.1.1, 1.0.0.1 | 192.168.10.1 |
-| `dhcp2` | `bridge-home-lab` | 192.168.11.2–.254 | 10 m | 1.1.1.1, 1.0.0.1 | 192.168.11.1 |
+| `dhcp2` | `bridge-home-lab` | 192.168.11.200–.254 | 10 m | 1.1.1.1, 1.0.0.1 | 192.168.11.1 |
 
 Clients are given Cloudflare DNS directly, **not** the router as resolver (see [DNS](#4-dns)).
 
+`dhcp2` was narrowed from `.2–.254` to `.200–.254` on 2026-11-14 when the lab LAN was re-addressed. The full range
+plan (which block is for what) is owned by the briefing repo, see its
+[Network plan](https://github.com/bounteous17/home-lab-briefing#network-plan); this repo only configures the pool,
+the reservations and the NAT targets below. Everything below `.200` is static or reserved, so the pool is only for
+transient clients.
+
 ### Static reservations (`bridge-home-lab`, `dhcp2`)
 
-Reservations are bound by MAC with a matching client-id. Roles are the router's best view (hostname seen in the lease
-and OUI); the authoritative host inventory is in the [briefing repo](https://github.com/bounteous17/home-lab-briefing).
+Reservations are bound by MAC with a matching client-id (the MAC is not recorded here); the reservation comment holds
+the host name. The authoritative host inventory is in the [briefing repo](https://github.com/bounteous17/home-lab-briefing).
 
-| IP | Lease hostname | NIC vendor (OUI) | Role | Note |
+| IP | Comment (name) | NIC vendor (OUI) | Role | Note |
 |---|---|---|---|---|
-| 192.168.11.50 | `panda` (**stale**) | Proxmox mini PC NIC (host is now static on .100) | Proxmox guest (see [home-lab-proxmox-ansible](https://github.com/bounteous17/home-lab-proxmox-ansible)) | Reservation is bound to the mini PC's NIC, but that host now uses static `.100`; `.50` is currently answered by a Proxmox guest MAC. |
-| 192.168.11.51 | `octopus` (**stale**) | Proxmox mini PC NIC (host is now static on .101) | Proxmox guest (see [home-lab-proxmox-ansible](https://github.com/bounteous17/home-lab-proxmox-ansible)) | Same situation: reservation bound to the mini PC's NIC, host now static `.101`; `.51` is answered by a Proxmox guest MAC. |
-| 192.168.11.150 | `lion` | Raspberry Pi | k3s agent (Raspberry Pi 4B) | Moved from `.100` on 2026-11-02 (collided with Proxmox node panda's static IP); now bound |
-| 192.168.11.151 | `eagle` | Raspberry Pi | k3s agent (Raspberry Pi 4B) | Moved from `.101` on 2026-11-02 (collided with Proxmox node octopus's static IP); now bound |
+| 192.168.11.30 | `k3s-control-plane` | Proxmox guest (QEMU) | k3s control-plane VM (Proxmox VM 100) | Pinned 2026-11-14 (was a dynamic lease) |
+| 192.168.11.50 | `eagle` | Raspberry Pi | k3s agent (Raspberry Pi 4B) | Moved from `.151` on 2026-11-14 |
+| 192.168.11.51 | `lion` | Raspberry Pi | k3s agent (Raspberry Pi 4B) | Moved from `.150` on 2026-11-14 |
+| 192.168.11.52 | `penguin` | Raspberry Pi | k3s agent (Raspberry Pi 4B) | Pinned 2026-11-14 (was a dynamic lease) |
+| 192.168.11.53 | `shark` | Raspberry Pi | k3s agent (Raspberry Pi 4B) | Pinned 2026-11-14 (was a dynamic lease) |
+
+The Pis are numbered alphabetically (`.50`–`.53`). The previous `panda`/`octopus` reservations (`.50`/`.51`, bound to
+the Proxmox mini PCs' NICs) were removed on 2026-11-14.
 
 > `192.168.11.100` (Proxmox node `panda`) and `.101` (Proxmox node `octopus`) are **static on the hosts, not router
-> reservations**, and they sit inside the DHCP pool (`.2–.254`), which is precisely how the lion/eagle collision happened. See
-> [section 9](#9-known-issues-and-recommended-improvements).
+> reservations**. They are outside the DHCP pool (`.200–.254`); the range `.100–.109` is reserved for Proxmox hosts.
+> The earlier lion/eagle collision with these addresses (2026-11-02) can no longer happen. Nginx Proxy Manager
+> (`192.168.11.10`, target of NAT rules 2/3) and Vaultwarden (`192.168.11.11`) are static inside their LXCs, not
+> router reservations and not DHCP leases.
 
-### Dynamic leases seen at snapshot time
+No long-lived host is on a dynamic lease anymore; the 10-minute lease time only affects transient clients.
 
-| IP | Hostname | Probable role |
-|---|---|---|
-| 192.168.11.47 | `k3s-control-plane` | k3s control-plane VM (Proxmox guest) |
-| 192.168.11.48 | `home-lab-k3s-cluster-prod-penguin` | k3s agent Pi (RPi OUI) |
-| 192.168.11.49 | `home-lab-k3s-cluster-prod-shark` | k3s agent Pi (RPi OUI) |
-
-These are ordinary dynamic leases (10-minute lease time; they keep the same address only by renewal), so they are not
-pinned. Nginx Proxy Manager answers on `192.168.11.50` (target of NAT rules 2/3) with a static address on the
-Proxmox guest, not a DHCP lease.
+A rollback export taken before the change, `pre-renumber-2026-11-14.rsc`, is kept on the router's flash (not
+committed to this repo).
 
 `bridge-people` (192.168.10.0/24) has no reservations and no active leases.
 
@@ -281,14 +286,15 @@ implicit default. Practical effects:
 
 ### Rule walkthrough (`/ip firewall nat`, in order)
 
-Live table after the 2026-11-02 cleanup (six rules):
+Live table after the 2026-11-02 cleanup (six rules); rules 2/3 were retargeted from `192.168.11.50` to
+`192.168.11.10` on 2026-11-14 (lab re-addressing, NPM now lives on `.10`):
 
 | # | Chain | Match | Action | Intent |
 |---|---|---|---|---|
 | 0 | srcnat | src 192.168.11.0/24 → dst 192.168.11.0/24, out `bridge-home-lab` | masquerade | Hairpin NAT for the lab bridge |
 | 1 | srcnat | src 192.168.10.0/24 → dst 192.168.10.0/24, out `bridge-people` | masquerade | Hairpin NAT for the people bridge |
-| 2 | dstnat | `dst-address-list=wan-ip` tcp/80 | dst-nat → 192.168.11.50:80 | **Ingress** to NPM: WAN 80 (and hairpin for lab/VPN clients hitting the WAN address) |
-| 3 | dstnat | `dst-address-list=wan-ip`, tcp/443 | dst-nat → 192.168.11.50:443 | **Ingress** to NPM: WAN 443 (and hairpin, same as above) |
+| 2 | dstnat | `dst-address-list=wan-ip` tcp/80 | dst-nat → 192.168.11.10:80 | **Ingress** to NPM: WAN 80 (and hairpin for lab/VPN clients hitting the WAN address) |
+| 3 | dstnat | `dst-address-list=wan-ip`, tcp/443 | dst-nat → 192.168.11.10:443 | **Ingress** to NPM: WAN 443 (and hairpin, same as above) |
 | 4 | srcnat | `out-interface=ether1` | masquerade | Normal outbound NAT for the lab, people net and VPN clients |
 | 5 | srcnat | dst 10.255.255.0/24, out `ether1` | masquerade | "WG NAT" – see note |
 
@@ -307,7 +313,7 @@ How this router solves it:
 
 - **dst-NAT on "own WAN address" (rules 2/3):** `dst-address-list=wan-ip` contains both the DDNS-resolved public IP
   and `192.168.1.50`. Any connection to either address on 80/443, whatever the ingress interface (`ether1`, `bridge-home-lab`,
-  `bridge-people` or the VPN), is redirected to `192.168.11.50:80/443`.
+  `bridge-people` or the VPN), is redirected to `192.168.11.10:80/443` (NPM).
 - **Source masquerade on the same bridge (rules 0/1):** when client and backend are in the same subnet, the srcnat
   masquerade (src = dst subnet, out-interface = that bridge) rewrites the source to the router's address so the
   backend answers **back through the router**, where the reverse NAT happens. Pure L2 traffic is not affected
@@ -466,8 +472,8 @@ home-lab/MikroTik hardening guidance.
 | 4 | **No forward drop / no segregation** between `ether1`, `bridge-people`, `bridge-home-lab`, `wg1`. | A device on the people network can reach the lab; any VPN peer can reach everything. | `LAN`/`WAN` interface lists, drop invalid, drop `WAN`→LAN that is not dst-NATed, block `bridge-people` → `bridge-home-lab`. |
 | 5 | **Remaining legacy cleanup:** four netwatch monitors (now no-ops after the 2026-11-02 NAT cleanup), "traefik" comments on rules 2/3, deprecated `jellyfin.home-lab.begoodguys.ovh` static DNS entry. | Dead config and misleading labels; netwatch entries still ping hosts for nothing. | Remove them. |
 | 6 | **Management `available-from` (fixed 2026-11-02, residual items).** SSH and Winbox now allow only `192.168.11.0/24` and `10.255.255.0/24`; WebFig is disabled. Still open: `btest` (any source), MAC-server/MAC-winbox on all interfaces, CDP/LLDP/MNDP on `ether1`. The lists are not backed by the firewall. | Management is refused from the ISP LAN and `bridge-people`, which is stricter than the earlier intent, but the open `btest`/MAC services are still reachable from `ether1`. | Add a `MGMT` list in `input` and drop the rest (see 2); disable `btest` and restrict MAC-server and discovery to the lab bridge. |
-| 7 | **Static IPs inside the DHCP pool** (`.100/.101` vs `.2–.254`) and 10-minute leases. | Caused the lion/eagle collision; dynamic hosts (k3s control-plane/agents) drift. | Shrink pools (e.g. `.200–.254`), reserve long-lived hosts, raise the lease time. |
-| 8 | **Stale panda/octopus reservations.** `.50`/`.51` are bound to the mini PCs' NICs, but those nodes are now static on `.100`/`.101`; `.50/.51` are answered by Proxmox guests. | Reservations point at hosts that no longer use them and can hand `.50/.51` to the wrong device. | Clean up the stale `panda`/`octopus` reservations; make the `.100/.101` reservations match the Proxmox nodes (or keep them static, outside the pool). |
+| 7 | **Static IPs inside the DHCP pool and 10-minute leases (fixed 2026-11-14, residual item).** `dhcp2` pool narrowed to `.200–.254`, so Proxmox `.100/.101` are outside it; k3s control-plane and the four Pis are pinned by reservation (`.30`, `.50–.53`). Still open: the lease time on `dhcp1`/`dhcp2` is `10m`. | The collision cause and dynamic drift of long-lived hosts are gone; the short lease only generates renewal chatter for transient clients. | Raise the lease time (e.g. to 1 d) if desired. |
+| 8 | **Stale panda/octopus reservations (fixed 2026-11-14).** The `.50`/`.51` reservations bound to the Proxmox mini PCs' NICs were removed; the nodes stay static on `.100`/`.101` on the hosts (not reservations). `.50`/`.51` are now the `eagle`/`lion` reservations. | Was: reservations pointed at hosts that no longer used them. | None; keep the Proxmox nodes static and outside the pool. |
 | 9 | **Firmware 3.33 vs 7.24.4 available.** | RouterBOOT is far behind RouterOS. | Upgrade firmware (then reboot) in a maintenance window. |
 | 10 | **Backups are stale and on-box only** (2025-11, 2026-01; no schedule). | Flash failure loses the only copies. | Scheduled sanitized `/export` + binary backup off-box. |
 | 11 | **NTP client disabled**, time from `/ip cloud`. | Time depends on a MikroTik service. | Enable the NTP client. |
