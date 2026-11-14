@@ -14,7 +14,7 @@ This repo holds the desired state of the workloads. Everything else is owned els
 |---|---|
 | `<service>.begoodguys.ovh` catalog, CIDRs, hardware, general security | `home-lab-briefing` |
 | The cluster itself: nodes, k3s config, bundled Traefik / ServiceLB / local-path, CNI, upgrades | `home-lab-k3s-ansible` |
-| Nginx Proxy Manager (LXC, `192.168.11.50`) and its proxy hosts | `home-lab-proxmox-ansible` |
+| Nginx Proxy Manager (LXC, `192.168.11.10`) and its proxy hosts | `home-lab-proxmox-ansible` |
 | Argo CD install and configuration, repo layout, sync policies, projects, per-app details, secrets approach, app-data backup/restore, how to add an app | **this repo** |
 
 ## Cluster at a glance
@@ -57,7 +57,7 @@ flowchart LR
 
   Git -- "polled by" --> ARGO
 
-  Client["LAN / WireGuard client"] -- "HTTPS *.begoodguys.ovh" --> NPM["Nginx Proxy Manager 192.168.11.50 (TLS termination)"]
+  Client["LAN / WireGuard client"] -- "HTTPS *.begoodguys.ovh" --> NPM["Nginx Proxy Manager 192.168.11.10 (TLS termination)"]
   NPM -- "HTTP" --> ING
 ```
 
