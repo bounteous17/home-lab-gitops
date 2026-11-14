@@ -404,8 +404,8 @@ hairpin path) and compare the NAT rule counters before and after.
 
 ### Management access
 
-The operator manages the router over **WireGuard (10.255.255.0/24)** and from the **home-lab bridge (192.168.11.0/24)**.
-SSH and Winbox allow exactly those two networks (corrected 2026-11-02; previously Winbox allowed `192.168.0.0/24`, a typo,
+The operator manages the router over **WireGuard (the operator laptop, 10.255.255.2/32)** and from the **home-lab bridge (192.168.11.0/24)**.
+SSH and Winbox allow exactly those two sources (narrowed from `10.255.255.0/24` to the single VPN host on 2026-11-14; corrected 2026-11-02; previously Winbox allowed `192.168.0.0/24`, a typo,
 and SSH allowed `192.168.10.0/24`). The **ISP LAN (192.168.1.0/24) and `bridge-people` (192.168.10.0/24) are not allowed**,
 so management from them is refused. WebFig (`www-ssl`) is disabled. No firewall rule backs these lists (see
 [section 5](#5-firewall-filter)); they are the only protection of the services.
@@ -414,8 +414,8 @@ so management from them is refused. WebFig (`www-ssl`) is disabled. No firewall 
 
 | Service | Port | State | Allowed from |
 |---|---|---|---|
-| ssh | 22 | enabled (host key type `ed25519`) | 192.168.11.0/24, 10.255.255.0/24 |
-| winbox | 8291 | enabled | 192.168.11.0/24, 10.255.255.0/24 |
+| ssh | 22 | enabled (host key type `ed25519`) | 192.168.11.0/24, 10.255.255.2/32 |
+| winbox | 8291 | enabled | 192.168.11.0/24, 10.255.255.2/32 |
 | www-ssl | 443 | disabled (TLS 1.2 only, `webfig` certificate; list is `192.168.10.0/24` if re-enabled) | – |
 | www | 8080 | disabled | – |
 | ftp | 21 | disabled | – |
@@ -471,7 +471,7 @@ home-lab/MikroTik hardening guidance.
 | 3 | **Open DNS resolver** (`allow-remote-requests=yes`, no input filtering). | Reachable via the DMZ; abusable for amplification. | Restrict udp/tcp 53 in `input` to the bridges and `wg1`. |
 | 4 | **No forward drop / no segregation** between `ether1`, `bridge-people`, `bridge-home-lab`, `wg1`. | A device on the people network can reach the lab; any VPN peer can reach everything. | `LAN`/`WAN` interface lists, drop invalid, drop `WAN`→LAN that is not dst-NATed, block `bridge-people` → `bridge-home-lab`. |
 | 5 | **Remaining legacy cleanup:** four netwatch monitors (now no-ops after the 2026-11-02 NAT cleanup), "traefik" comments on rules 2/3, deprecated `jellyfin.home-lab.begoodguys.ovh` static DNS entry. | Dead config and misleading labels; netwatch entries still ping hosts for nothing. | Remove them. |
-| 6 | **Management `available-from` (fixed 2026-11-02, residual items).** SSH and Winbox now allow only `192.168.11.0/24` and `10.255.255.0/24`; WebFig is disabled. Still open: `btest` (any source), MAC-server/MAC-winbox on all interfaces, CDP/LLDP/MNDP on `ether1`. The lists are not backed by the firewall. | Management is refused from the ISP LAN and `bridge-people`, which is stricter than the earlier intent, but the open `btest`/MAC services are still reachable from `ether1`. | Add a `MGMT` list in `input` and drop the rest (see 2); disable `btest` and restrict MAC-server and discovery to the lab bridge. |
+| 6 | **Management `available-from` (fixed 2026-11-02, residual items).** SSH and Winbox now allow only `192.168.11.0/24` and `10.255.255.2/32` (VPN range narrowed to the operator laptop 2026-11-14); WebFig is disabled. Still open: `btest` (any source), MAC-server/MAC-winbox on all interfaces, CDP/LLDP/MNDP on `ether1`. The lists are not backed by the firewall. | Management is refused from the ISP LAN and `bridge-people`, which is stricter than the earlier intent, but the open `btest`/MAC services are still reachable from `ether1`. | Add a `MGMT` list in `input` and drop the rest (see 2); disable `btest` and restrict MAC-server and discovery to the lab bridge. |
 | 7 | **Static IPs inside the DHCP pool and 10-minute leases (fixed 2026-11-14, residual item).** `dhcp2` pool narrowed to `.200–.254`, so Proxmox `.100/.101` are outside it; k3s control-plane and the four Pis are pinned by reservation (`.30`, `.50–.53`). Still open: the lease time on `dhcp1`/`dhcp2` is `10m`. | The collision cause and dynamic drift of long-lived hosts are gone; the short lease only generates renewal chatter for transient clients. | Raise the lease time (e.g. to 1 d) if desired. |
 | 8 | **Stale panda/octopus reservations (fixed 2026-11-14).** The `.50`/`.51` reservations bound to the Proxmox mini PCs' NICs were removed; the nodes stay static on `.100`/`.101` on the hosts (not reservations). `.50`/`.51` are now the `eagle`/`lion` reservations. | Was: reservations pointed at hosts that no longer used them. | None; keep the Proxmox nodes static and outside the pool. |
 | 9 | **Firmware 3.33 vs 7.24.4 available.** | RouterBOOT is far behind RouterOS. | Upgrade firmware (then reboot) in a maintenance window. |
