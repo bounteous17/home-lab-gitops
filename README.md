@@ -11,6 +11,10 @@ repo does not duplicate them.
 > **Snapshot taken 2026-11-02** through the Proxmox API (read-only calls only), plus hardware facts the operator
 > confirmed over SSH. Things not visible through the API are marked *(briefing)* or *(operator)*. Nothing in this
 > file was changed on the cluster.
+>
+> **Address update 2026-11-14:** the LAN was re-addressed (see the address plan in the briefing). Guest and node
+> addresses below were re-checked against the Proxmox guest configs on that date; the rest of the snapshot is
+> unchanged.
 
 ## Cluster at a glance
 
@@ -42,9 +46,9 @@ flowchart TB
             p_zfs[("rpool 256 GB SSD<br/>local + local-zfs")]
         end
         subgraph octopus["octopus 192.168.11.101<br/>N95, 4 cores, 8 GB"]
-            npm["CT 101 npm<br/>192.168.11.50"]
-            vw["CT 102 vaultwarden<br/>192.168.11.51"]
-            k3s["VM 100 k3s-control-plane<br/>192.168.11.47 (briefing)"]
+            npm["CT 101 npm<br/>192.168.11.10"]
+            vw["CT 102 vaultwarden<br/>192.168.11.11"]
+            k3s["VM 100 k3s-control-plane<br/>192.168.11.30 (DHCP reservation)"]
             o_zfs[("rpool 256 GB SSD<br/>local + local-zfs<br/>+ nightly vzdump files")]
             npm --- o_zfs
             vw --- o_zfs
@@ -71,6 +75,8 @@ The proxy edges are from the briefing (NPM fronts the catalog); the API cannot s
 | Uptime at snapshot | 1.8 days | 1.8 days |
 | 7-day average CPU* | 0.5 % | 0.9 % |
 | RAM in use | 2.1 GB (26 %) | 3.8 GB (47 %) |
+
+Node addresses are unchanged by the 2026-11-14 re-addressing and sit in the Proxmox host range `.100`-`.109` (convention in [section 5](#5-networking)).
 
 \* The week graph only has data since the last boot (about 42 hours), so this is an average over that window.
 
@@ -157,13 +163,17 @@ Gaps: no off-node copy, no off-site copy, no pruning, no restore test on record,
 
 LAN plan and the MikroTik side are in the briefing and gateway repos.
 
+Address convention (the plan itself is the "Network plan" in the
+[briefing repo](https://github.com/bounteous17/home-lab-briefing)): Proxmox host machines use `.100`-`.109`,
+LXCs `.10`-`.29` and VMs `.30`-`.49`, each allocated from the lowest free address.
+
 ## 6. Guests
 
 | vmid | Name | Type | Node | vCPU | RAM | Disk | IP | OS | HA | Role | Catalog |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| 100 | `k3s-control-plane` | VM (QEMU, `x86-64-v2-AES`, virtio) | `octopus` | 1 | 2 GiB | 20 G on `local-zfs` | 192.168.11.47 *(briefing; guest agent not available)* | Arch Linux *(operator)* | yes | k3s control plane | k3s apps are served through k3s, see below |
-| 101 | `npm` | LXC (unprivileged, nesting, keyctl) | `octopus` | 1 | 512 MiB + 512 MiB swap | 8 G on `local-zfs` | 192.168.11.50 | Debian 13, Docker inside | yes | Nginx Proxy Manager: TLS and reverse proxy for `<service>.begoodguys.ovh` | all subdomains |
-| 102 | `vaultwarden` | LXC (unprivileged, nesting, keyctl) | `octopus` | 1 | 512 MiB + 512 MiB swap | 8 G on `local-zfs` | 192.168.11.51 | Debian 13, Docker inside | yes | Vaultwarden password manager | `vaultwarden` |
+| 100 | `k3s-control-plane` | VM (QEMU, `x86-64-v2-AES`, virtio) | `octopus` | 1 | 2 GiB | 20 G on `local-zfs` | 192.168.11.30 *(MikroTik DHCP reservation, not a static IP in the VM config; guest agent not available)* | Arch Linux *(operator)* | yes | k3s control plane | k3s apps are served through k3s, see below |
+| 101 | `npm` | LXC (unprivileged, nesting, keyctl) | `octopus` | 1 | 512 MiB + 512 MiB swap | 8 G on `local-zfs` | 192.168.11.10 (static) | Debian 13, Docker inside | yes | Nginx Proxy Manager: TLS and reverse proxy for `<service>.begoodguys.ovh` | all subdomains |
+| 102 | `vaultwarden` | LXC (unprivileged, nesting, keyctl) | `octopus` | 1 | 512 MiB + 512 MiB swap | 8 G on `local-zfs` | 192.168.11.11 (static) | Debian 13, Docker inside | yes | Vaultwarden password manager | `vaultwarden` |
 | tbd | `immich` | LXC + Docker | tbd | tbd | tbd | tbd | tbd | tbd | tbd | photo library | `immich` |
 | tbd | `jellyfin` | LXC + Docker | tbd | tbd | tbd | tbd | tbd | tbd | tbd | media server | `jellyfin` |
 
@@ -171,7 +181,8 @@ LAN plan and the MikroTik side are in the briefing and gateway repos.
 (`vaultwarden/server:1.37.4-alpine`, container port 80 published on 8080, data in `/opt/vaultwarden/data`). Since
 2026-11-02 sign-ups are **disabled** (`SIGNUPS_ALLOWED: "false"`); new accounts can only come from organization
 invitations (`INVITATIONS_ALLOWED` is left at its default, `true`). The admin panel is off (`ADMIN_TOKEN` unset), so
-no `config.json` overrides these environment variables.
+no `config.json` overrides these environment variables. The NPM proxy host for Vaultwarden forwards to
+`192.168.11.11:8080` *(operator, updated 2026-11-14)*.
 
 The `immich` and `jellyfin` rows are documented per the operator as LXC + Docker guests like `vaultwarden`.
 They were **not visible in the API on 2026-11-02** (only vmids 100 to 102 exist), so vmid, node, sizing and IP are
@@ -285,7 +296,7 @@ Planned by the operator; none of this exists yet.
 
 | Tool | Result |
 |---|---|
-| `get_vm_agent_info` (`vm_agent_get_info`, VM 100) | error; the QEMU guest agent is not enabled/reachable, so the VM's IP is only known from the briefing |
+| `get_vm_agent_info` (`vm_agent_get_info`, VM 100) | error; the QEMU guest agent is not enabled/reachable, so the VM's address comes from the MikroTik DHCP reservation and the Proxmox config has no static IP for it |
 | `list_ha_groups` | error (the endpoint is gone in PVE 9; `/cluster/ha/rules` returned `[]` instead) |
 | `get_node_hardware_pci`, SMART detail, journal, ceph | not requested; no Ceph in use |
 | `immich` and `jellyfin` containers | not present in the API on 2026-11-02; their vmid, node and IP are `tbd` |
