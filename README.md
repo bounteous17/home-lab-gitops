@@ -109,7 +109,7 @@ Both nodes were installed around 2026-10-30; `octopus` joined the cluster on 202
 | Replication jobs | 3, applied 2026-11-15: `100-0`, `101-0`, `102-0`, `octopus` → `panda`, schedule `*/5`, all enabled, `FailCount` 0 |
 
 Storage is node-local ZFS, replicated to `panda` every 5 minutes (first full syncs took 235 s for VM 100, 282 s for
-CT 101 and 176 s for CT 102; incremental runs take about 2.3 to 2.5 s). HA can now start a guest on `panda` from its
+CT 101 and 176 s for CT 102, while the nodes were still on a 100 Mbit/s port; incremental runs take about 2.3 to 2.5 s). HA can now start a guest on `panda` from its
 last replica, but **without a QDevice that only happens after quorum is forced by hand** (`pvecm expected 1`), and if
 `panda` dies `octopus` still self-fences.
 
@@ -361,8 +361,10 @@ Result, created one at a time on `octopus` (CT 102, then CT 101, then VM 100), g
 | `100-0` (VM 100) | 235 s | 2.3 s | 0 |
 
 `panda`'s `rpool/data` now holds the three guest datasets (5.09 GiB, 221 GiB still free) with one
-`__replicate_<jobid>_<time>__` snapshot each, matching `octopus`. The first sync is slow for the amount of data
-(about 1 GiB in roughly 3 minutes), so expect a similar wait if a job is ever recreated.
+`__replicate_<jobid>_<time>__` snapshot each, matching `octopus`. The first syncs were slow for the amount of data
+(about 1 GiB in roughly 3 minutes) because the nodes were connected through a 100 Mbit/s port at the time. The
+operator has since moved them to 1 Gbit/s ports, so a recreated job should full-sync several times faster (not
+re-measured).
 
 Without the QDevice (Step 1) the failover still is **not automatic**: replication only provides the data. See the
 runbooks below.
