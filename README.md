@@ -292,6 +292,100 @@ Planned by the operator; none of this exists yet.
 7. **Node updates via Ansible** from the planned `home-lab-os-ansible` repo (not created yet). The enterprise-repo
    issue (recommendation 6) remains a known issue until that is done; the repo setup is a natural first task for it.
 
+## Failover and recovery plan
+
+Detail for Roadmap items 1 to 3 and the NFS backup step. **Planned, nothing below is applied.** State re-checked
+read-only on 2026-11-15 (SSH to `panda`): `pvesr list` and `pvesr status` empty, 2 votes with no QDevice, and
+`ha-manager status` showing `ct:101`, `ct:102` and `vm:100` on `octopus`.
+
+Goal: when one node dies, the survivor restarts every HA guest with at most one replication interval of data
+loss. NFS backups cover what replication cannot (corruption, deletion, losing both nodes).
+
+| Layer | Protects against | Data loss (RPO) | Mechanism |
+|---|---|---|---|
+| QDevice | The survivor losing quorum | none (enables the rest) | Third corosync vote on a Raspberry Pi |
+| ZFS replication | One node dying | replication interval (proposed 5 min) | `pvesr` job per guest, `octopus` to `panda` |
+| NFS `vzdump` backups | Corruption, deletion, both nodes lost | up to 24 h (daily job) | Backup job to the NFS storage, with retention |
+| Off-site copy | Site loss | per copy schedule | Roadmap, "Later" |
+
+Replication is **not** a backup: it copies a bad write or a deletion to the other node within minutes.
+
+### Step 1: QDevice
+
+1. On the chosen Pi (operator picks which): `apt install corosync-qnetd`.
+2. On both Proxmox nodes: `apt install corosync-qdevice`.
+3. From one node: `pvecm qdevice setup <pi-ip>` (the node needs root SSH to the Pi during setup only).
+4. Check: `pvecm status` reports 3 total votes and a `Qdevice` entry; quorum survives stopping one node.
+
+The Pi must stay on the UPS and keep a fixed address (see the range plan in the briefing).
+
+### Step 2: ZFS replication
+
+One job per HA guest, source `octopus`, target `panda`, schedule `*/5`:
+
+```
+pvesr create-local-job 100-0 panda --schedule '*/5'
+pvesr create-local-job 101-0 panda --schedule '*/5'
+pvesr create-local-job 102-0 panda --schedule '*/5'
+```
+
+(run on `octopus`; the `<vmid>-<n>` job id is the guest plus a per-guest counter.)
+
+- **Incremental.** The first run sends a full copy of each guest disk (about 5 GiB in total today, so minutes
+  on the LAN). Later runs send only blocks changed since the previous `__replicate_<jobid>_<time>__` snapshot
+  (`zfs send -i`) and drop the old snapshot. Do not delete those snapshots by hand; a broken chain forces a full
+  resend.
+- **Prerequisites already met:** ZFS on both nodes, same storage name (`local-zfs`), free space on `panda`
+  (`rpool` is almost empty).
+- **LXC failover is a restart**, not a live migration, so expect about a minute of downtime per container. VM 100
+  can live-migrate only while both nodes are up.
+- **Crash-consistent only.** A replica equals the guest's disk at the snapshot instant, as after a power cut.
+  Vaultwarden's SQLite data survives that, but the NFS backups remain the consistent copy.
+- **After a failover** HA reverses the replication direction by itself once the dead node returns. Check with
+  `pvesr status` (`FailCount` must be 0).
+- Optional `--rate <MB/s>` throttle; not needed for the small incremental runs on the LAN.
+
+### Step 3: HA placement
+
+Add HA rules (PVE 9 replaced HA groups) so guests spread across both nodes, for example `vm:100` and `ct:101`
+preferring `octopus` and `ct:102` preferring `panda`, so one failure hits fewer guests. HA still moves
+a guest to the surviving node when its preferred node is down.
+
+### Step 4: NFS backups
+
+Add the NFS share as storage with content type `backup` only (**never guest disks**, or the NFS box becomes a
+single point of failure for every guest). Point the existing job at it and set retention
+`keep-daily=7,keep-weekly=4,keep-monthly=3`. The NFS box needs the UPS. Do a restore test once (see below).
+
+### Runbooks
+
+**A. One node dies (Steps 1 and 2 in place).** Nothing to do. The survivor keeps quorum, the dead node is fenced
+after the HA timeout, and HA starts the guests from their last replica. Check `ha-manager status`, then
+`pvesr status`. When the node returns, replication reverses; move guests back only if wanted.
+
+**B. `octopus` dies before the plan is applied (today).** `panda` has no quorum and no copy of the disks:
+1. Confirm `octopus` is really off (power, not just network), or forcing quorum risks split-brain.
+2. On `panda`: `pvecm expected 1`.
+3. Restore from the newest backup that is reachable. Today the only backups are on `octopus`' own disk, so
+   they are lost with it; this is why Step 4 matters.
+4. With NFS in place: `pct restore <vmid> <nfs>:backup/<file> --storage local-zfs` for CT 101 and 102,
+   `qmrestore <file> 100 --storage local-zfs` for VM 100, then start them. Data since the last backup is lost.
+5. When the dead node is repaired and rejoins, check `pvecm status` shows both nodes and 2 expected votes again.
+
+**C. Both nodes lost or a bad write replicated.** Rebuild or repair a node, add the NFS storage, restore as in B.4.
+
+### Verification
+
+| When | Test | Expected |
+|---|---|---|
+| After Step 1 | Stop one node on purpose | The other stays quorate (`pvecm status`) |
+| After Step 2 | `pvesr status` | `LastSync` recent, `FailCount` 0 for all three jobs |
+| After Steps 1 and 2 | Planned shutdown of `octopus` | HA starts all three guests on `panda` |
+| After Step 4 | Restore one LXC and the VM to a spare vmid | Guests boot and data is intact |
+
+Every step changes the live cluster, so each one needs the operator's explicit approval (briefing `AGENTS.md`,
+rule 2). Failover tests cause downtime of the guests, so schedule them.
+
 ## Not retrieved
 
 | Tool | Result |
