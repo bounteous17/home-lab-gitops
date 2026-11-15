@@ -294,18 +294,18 @@ Planned by the operator; none of this exists yet.
 
 ## Failover and recovery plan
 
-Detail for Roadmap items 1 to 3 and the NFS backup step. **Planned, nothing below is applied.** State re-checked
+Detail for Roadmap items 1 to 3. **Planned, nothing below is applied.** State re-checked
 read-only on 2026-11-15 (SSH to `panda`): `pvesr list` and `pvesr status` empty, 2 votes with no QDevice, and
 `ha-manager status` showing `ct:101`, `ct:102` and `vm:100` on `octopus`.
 
 Goal: when one node dies, the survivor restarts every HA guest with at most one replication interval of data
-loss. NFS backups cover what replication cannot (corruption, deletion, losing both nodes).
+loss. Backups cover what replication cannot (corruption, deletion, losing both nodes).
 
 | Layer | Protects against | Data loss (RPO) | Mechanism |
 |---|---|---|---|
 | QDevice | The survivor losing quorum | none (enables the rest) | Third corosync vote on a Raspberry Pi |
 | ZFS replication | One node dying | replication interval (proposed 5 min) | `pvesr` job per guest, `octopus` to `panda` |
-| NFS `vzdump` backups | Corruption, deletion, both nodes lost | up to 24 h (daily job) | Backup job to the NFS storage, with retention |
+| `vzdump` backups | Corruption, deletion, both nodes lost | up to 24 h (daily job) | Existing backup job, with retention (see [Backups](#4-backups)) |
 | Off-site copy | Site loss | per copy schedule | Roadmap, "Later" |
 
 Replication is **not** a backup: it copies a bad write or a deletion to the other node within minutes.
@@ -340,7 +340,7 @@ pvesr create-local-job 102-0 panda --schedule '*/5'
 - **LXC failover is a restart**, not a live migration, so expect about a minute of downtime per container. VM 100
   can live-migrate only while both nodes are up.
 - **Crash-consistent only.** A replica equals the guest's disk at the snapshot instant, as after a power cut.
-  Vaultwarden's SQLite data survives that, but the NFS backups remain the consistent copy.
+  Vaultwarden's SQLite data survives that, but the `vzdump` backups remain the consistent copy.
 - **After a failover** HA reverses the replication direction by itself once the dead node returns. Check with
   `pvesr status` (`FailCount` must be 0).
 - Optional `--rate <MB/s>` throttle; not needed for the small incremental runs on the LAN.
@@ -351,11 +351,11 @@ Add HA rules (PVE 9 replaced HA groups) so guests spread across both nodes, for 
 preferring `octopus` and `ct:102` preferring `panda`, so one failure hits fewer guests. HA still moves
 a guest to the surviving node when its preferred node is down.
 
-### Step 4: NFS backups
+### Step 4: off-node backups (low priority)
 
-Add the NFS share as storage with content type `backup` only (**never guest disks**, or the NFS box becomes a
-single point of failure for every guest). Point the existing job at it and set retention
-`keep-daily=7,keep-weekly=4,keep-monthly=3`. The NFS box needs the UPS. Do a restore test once (see below).
+Not needed for node failover; Steps 1 to 3 cover that. Meanwhile, only set a retention policy on the existing
+backup job (`keep-daily=7,keep-weekly=4,keep-monthly=3`). When the external NFS storage exists (Roadmap, Storage),
+add it with content type `backup` only (**never guest disks**), move the job there, and do one restore test.
 
 ### Runbooks
 
@@ -367,12 +367,12 @@ after the HA timeout, and HA starts the guests from their last replica. Check `h
 1. Confirm `octopus` is really off (power, not just network), or forcing quorum risks split-brain.
 2. On `panda`: `pvecm expected 1`.
 3. Restore from the newest backup that is reachable. Today the only backups are on `octopus`' own disk, so
-   they are lost with it; this is why Step 4 matters.
-4. With NFS in place: `pct restore <vmid> <nfs>:backup/<file> --storage local-zfs` for CT 101 and 102,
+   they are lost with it; this runbook only works once the backups sit off that node (Step 4).
+4. `pct restore <vmid> <storage>:backup/<file> --storage local-zfs` for CT 101 and 102,
    `qmrestore <file> 100 --storage local-zfs` for VM 100, then start them. Data since the last backup is lost.
 5. When the dead node is repaired and rejoins, check `pvecm status` shows both nodes and 2 expected votes again.
 
-**C. Both nodes lost or a bad write replicated.** Rebuild or repair a node, add the NFS storage, restore as in B.4.
+**C. Both nodes lost or a bad write replicated.** Rebuild or repair a node, then restore from backup as in B.4.
 
 ### Verification
 
