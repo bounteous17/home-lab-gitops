@@ -129,7 +129,10 @@ last replica, but **without a QDevice that only happens after quorum is forced b
 - Content of `octopus:local`: 3 backup sets (each 2 runs), an Arch Linux ISO, the Debian 13 container template.
 - The 960 GB SSDs on both nodes carry an XFS filesystem but are not configured as storage in Proxmox. **They
   will be removed from the mini PCs** and reused in an external NFS storage (see [Roadmap](#roadmap)).
-  After that, each node has only its 256 GB SSD.
+  After that, each node has only its 256 GB SSD. *Plan changed 2026-11-15:* the SSDs stay in the nodes. Both were
+  wiped and now hold a ZFS pool `mpool` (ONLINE, 888 GiB, empty, ashift 12, lz4), added as thin-provisioned storage
+  `mpool` on both nodes *(operator; inspected read-only over SSH)*. `autotrim` is on for both (fixed on
+  `octopus` the same day). The replicated HA NFS VM on it is planned, not built.
 
 ## 4. Backups
 
@@ -275,8 +278,12 @@ Planned by the operator; only item 2 (ZFS replication) is applied, the rest does
 
 **Storage**
 
-4. The two **960 GB Kingston SSDs will be removed** from the mini PCs and become part of an **external NFS storage**
-   the operator does not own yet. Planned uses: backup target, and media/data for `immich` and `jellyfin`.
+4. **NFS storage on the 960 GB Kingston SSDs.** Originally the SSDs were to be removed and moved into an external
+   NFS storage. *Changed 2026-11-15:* they stay in the nodes and back a **Debian NFS VM** (vmid 103,
+   `192.168.11.31`; OS disk on `local-zfs`, data disk on the ZFS "media pool" `mpool`), replicated `panda` →
+   `octopus`, with HA. It serves one export, `/media`, for `immich` and `jellyfin` only; it is **not** a backup
+   target (see Step 4 of the failover plan). The
+   pools exist (2026-11-15); the VM is planned, not built.
 
 **Backups**
 
@@ -380,6 +387,10 @@ a guest to the surviving node when its preferred node is down.
 Not needed for node failover; Steps 1 to 3 cover that. Meanwhile, only set a retention policy on the existing
 backup job (`keep-daily=7,keep-weekly=4,keep-monthly=3`). When the external NFS storage exists (Roadmap, Storage),
 add it with content type `backup` only (**never guest disks**), move the job there, and do one restore test.
+
+The SSDs no longer go into an external NFS box (Roadmap item 4, changed 2026-11-15): they back a media-only NFS
+VM, which is **not** used for backups. This step therefore still needs its own off-node target (a NAS, or PBS on
+a Pi).
 
 ### Runbooks
 
