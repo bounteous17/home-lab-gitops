@@ -15,6 +15,10 @@ repo does not duplicate them.
 > **Address update 2026-11-14:** the LAN was re-addressed (see the address plan in the briefing). Guest and node
 > addresses below were re-checked against the Proxmox guest configs on that date; the rest of the snapshot is
 > unchanged.
+>
+> **Update 2026-11-19:** CT 104 `jellyfin` was deployed on `panda` and VM 103 `nfs` (already running) was recorded.
+> Live state was re-read through the API and read-only SSH; sections 2, 3, 4 and 6 and the Roadmap were adjusted.
+> The full plan and deployment record is in [`jellyfin-lxc-plan.md`](jellyfin-lxc-plan.md).
 
 ## Cluster at a glance
 
@@ -25,9 +29,9 @@ repo does not duplicate them.
 | Software | Proxmox VE 9.2.2 on Debian 13 (trixie), kernel 7.0.2-6-pve, both nodes identical |
 | Quorum | 1 vote per node, 2 votes total, **no QDevice** configured |
 | Corosync | one link (`ring0`) on the LAN addresses above, `link_mode: passive`, `secauth: on` |
-| HA | enabled; 3 resources, all on `octopus`; no HA rules (groups); 3 ZFS replication jobs `octopus` → `panda` every 5 min (applied 2026-11-15). **HIGH risk, see below** |
-| Guests | 1 VM + 2 LXC, all running on `octopus`; `panda` is empty |
-| Backups | 1 daily job (02:00, all guests) to the node-local `local` directory, no retention limit, no off-site copy |
+| HA | enabled; 4 resources (`vm:100`, `vm:103`, `ct:101`, `ct:102`), all on `octopus`; no HA rules (groups); 3 ZFS replication jobs `octopus` → `panda` every 5 min (applied 2026-11-15; none for VM 103). **HIGH risk, see below** |
+| Guests | 2 VM + 3 LXC: VM 100, VM 103, CT 101, CT 102 on `octopus`; CT 104 `jellyfin` on `panda` (not yet HA-managed or replicated) |
+| Backups | 1 daily job (02:00, all guests) to the node-local `local` directory, retention `keep-weekly=1`, no off-site copy |
 | Subscription | none |
 | Time / DNS | timezone Europe/Madrid, chrony, DNS `1.1.1.1`, search domain `home.lab` |
 
@@ -43,13 +47,16 @@ flowchart TB
     mt --> npm
     subgraph cluster["Proxmox VE 9.2 cluster 'homelab' (2 votes, no QDevice)"]
         direction LR
-        subgraph panda["panda 192.168.11.100<br/>N95, 4 cores, 8 GB<br/>no guests"]
+        subgraph panda["panda 192.168.11.100<br/>N95, 4 cores, 8 GB"]
+            jf["CT 104 jellyfin<br/>192.168.11.12<br/>iGPU /dev/dri"]
             p_zfs[("rpool 256 GB SSD<br/>local + local-zfs")]
+            jf --- p_zfs
         end
         subgraph octopus["octopus 192.168.11.101<br/>N95, 4 cores, 8 GB"]
             npm["CT 101 npm<br/>192.168.11.10"]
             vw["CT 102 vaultwarden<br/>192.168.11.11"]
             k3s["VM 100 k3s-control-plane<br/>192.168.11.30 (DHCP reservation)"]
+            nfs["VM 103 nfs<br/>192.168.11.31<br/>data disk on mpool"]
             o_zfs[("rpool 256 GB SSD<br/>local + local-zfs<br/>+ nightly vzdump files")]
             npm --- o_zfs
             vw --- o_zfs
@@ -59,6 +66,8 @@ flowchart TB
     end
     npm -->|"reverse proxy"| vw
     npm -->|"reverse proxy"| k3s
+    npm -.->|"reverse proxy (to be set)"| jf
+    jf -->|"NFSv4 read-only, via host mount /mnt/media"| nfs
 ```
 
 The proxy edges are from the briefing (NPM fronts the catalog); the API cannot show proxy targets.
@@ -101,7 +110,7 @@ Both nodes were installed around 2026-10-30; `octopus` joined the cluster on 202
 
 | Item | Value |
 |---|---|
-| HA resources | `vm:100`, `ct:101`, `ct:102`; all requested state `started`, all running on `octopus` |
+| HA resources | `vm:100`, `vm:103`, `ct:101`, `ct:102`; all requested state `started`, all running on `octopus`. `ct:104` (on `panda`) is **not** an HA resource yet |
 | HA rules / groups | none (`/cluster/ha/rules` empty; `list_ha_groups` errors on PVE 9) |
 | CRM master | `panda`; its local resource manager is idle (`wait_for_agent_lock`, nothing placed there) |
 | Balance | imbalance 0 |
@@ -132,7 +141,20 @@ last replica, but **without a QDevice that only happens after quorum is forced b
   After that, each node has only its 256 GB SSD. *Plan changed 2026-11-15:* the SSDs stay in the nodes. Both were
   wiped and now hold a ZFS pool `mpool` (ONLINE, 888 GiB, empty, ashift 12, lz4), added as thin-provisioned storage
   `mpool` on both nodes *(operator; inspected read-only over SSH)*. `autotrim` is on for both (fixed on
-  `octopus` the same day). The replicated HA NFS VM on it is planned, not built.
+  `octopus` the same day). The NFS VM on it (VM 103) now exists (see section 6); it is HA-managed but **not yet
+  replicated**.
+
+**NFS media mount on the nodes (2026-11-19).** VM 103 serves NFSv4 only, and the exported path is
+`192.168.11.31:/mnt/nfs/media` (not `/media`; `showmount` does not work against an NFSv4-only server). Both nodes
+mount it read-only at `/mnt/media` through this `/etc/fstab` line (the same on `panda` and `octopus`), so an
+unreachable NFS VM never blocks a node's boot:
+
+```
+192.168.11.31:/mnt/nfs/media /mnt/media nfs4 ro,vers=4.2,_netdev,nofail,x-systemd.automount,x-systemd.idle-timeout=600,x-systemd.mount-timeout=15 0 0
+```
+
+The nodes mount it, not the containers, because an unprivileged LXC cannot mount NFS; guests get it as a bind mount.
+The share is currently empty, `root:root` `0775`.
 
 ## 4. Backups
 
@@ -143,7 +165,7 @@ last replica, but **without a QDevice that only happens after quorum is forced b
 | Scope | all guests in the cluster (`all=1`) |
 | Mode / compression | snapshot / zstd |
 | Target | storage `local` of the node running each guest (so `octopus:/var/lib/vz/dump`) |
-| Retention | **not set** on the job; vzdump default is `keep-all=1`, so nothing is ever pruned |
+| Retention | `prune-backups: keep-weekly=1` (seen live 2026-11-19; it was not set at the 2026-11-02 snapshot) |
 | Notification | notification system, default matcher sends everything to the built-in target `mail-to-root` (sendmail). **Not relayed *(operator)*, so backup results and failures reach nobody** |
 | PBS | none configured |
 | Last runs | 2026-11-01 22:39 (manual, as the filenames show) and 2026-11-02 02:00, both OK |
@@ -181,8 +203,56 @@ LXCs `.10`-`.29` and VMs `.30`-`.49`, each allocated from the lowest free addres
 | 100 | `k3s-control-plane` | VM (QEMU, `x86-64-v2-AES`, virtio) | `octopus` | 1 | 2 GiB | 20 G on `local-zfs` | 192.168.11.30 *(MikroTik DHCP reservation, not a static IP in the VM config; guest agent not available)* | Arch Linux *(operator)* | yes | k3s control plane | k3s apps are served through k3s, see below |
 | 101 | `npm` | LXC (unprivileged, nesting, keyctl) | `octopus` | 1 | 512 MiB + 512 MiB swap | 8 G on `local-zfs` | 192.168.11.10 (static) | Debian 13, Docker inside | yes | Nginx Proxy Manager: TLS and reverse proxy for `<service>.begoodguys.ovh` | all subdomains |
 | 102 | `vaultwarden` | LXC (unprivileged, nesting, keyctl) | `octopus` | 1 | 512 MiB + 512 MiB swap | 8 G on `local-zfs` | 192.168.11.11 (static) | Debian 13, Docker inside | yes | Vaultwarden password manager | `vaultwarden` |
+| 103 | `nfs` | VM (QEMU, `x86-64-v2-AES`, virtio) | `octopus` | 1 | 2 GiB | 16 G on `local-zfs` + 680 G on `mpool` (`backup=0`) | 192.168.11.31 *(seen in the router's ARP table; no DHCP reservation, so presumably static inside the guest; not verifiable, no guest agent)* | Debian 13 *(installer ISO still attached)* | yes | NFSv4 media export for `jellyfin` and later `immich`; not a backup target | none |
+| 104 | `jellyfin` | LXC (unprivileged, nesting, keyctl) | `panda` | 4 | 2 GiB, no swap | 20 G on `local-zfs` | 192.168.11.12 (static) | Debian 13, Docker inside | **no (yet)** | Jellyfin media server | `jellyfin` |
 | tbd | `immich` | LXC + Docker | tbd | tbd | tbd | tbd | tbd | tbd | tbd | photo library | `immich` |
-| tbd | `jellyfin` | LXC + Docker | tbd | tbd | tbd | tbd | tbd | tbd | tbd | media server | `jellyfin` |
+
+### Jellyfin (CT 104), how it was set up on 2026-11-19
+
+Plan and decisions: [`jellyfin-lxc-plan.md`](jellyfin-lxc-plan.md). Steps as applied, all on `panda` unless noted:
+
+1. **NFS mount** on both nodes (section 3).
+2. **Template:** `pveam download local debian-13-standard_13.6-1_amd64.tar.zst` (`panda:local` had none).
+3. **Container:** `pct create 104` from that template with `--unprivileged 1 --features nesting=1,keyctl=1 --cores 4
+   --memory 2048 --swap 0 --onboot 1 --rootfs local-zfs:20`, `net0` on `vmbr0` with static `192.168.11.12/24` via
+   gateway `192.168.11.1`, DNS `1.1.1.1`, and `mp0: /mnt/media,mp=/media,ro=1,shared=1,backup=0`. No root password or
+   SSH key was set; access is `pct exec 104` from `panda`.
+4. **GPU passthrough:** the node's `/dev/dri/renderD128` (group `render`, gid 993 on the hosts; both nodes have the
+   same Intel Alder Lake-N iGPU) is passed with `pct set 104 --dev0 /dev/dri/renderD128,gid=992`. **992 is the
+   `render` gid inside the Debian 13 container**, found with `getent group render` after the first start. The
+   container was rebooted afterwards. This is device sharing, not PCI passthrough: the host keeps the GPU and no
+   IOMMU change or host reboot was needed.
+5. **Docker:** `docker.io` 26.1 and `docker-compose` 2.26 from Debian's repos. (`intel-media-va-driver-non-free` is
+   not installable without the non-free repo and is not needed: the Jellyfin image ships its own drivers.)
+6. **Jellyfin:** Docker Compose project in `/opt/jellyfin` (image `jellyfin/jellyfin:12.4`, server 12.4.0, port 8096
+   published, config in `/opt/jellyfin/config`, cache and transcodes in `/opt/jellyfin/cache`, `/media` mounted
+   read-only, the render node passed as a device with `group_add: "992"`).
+
+   ```yaml
+   services:
+     jellyfin:
+       image: jellyfin/jellyfin:12.4
+       container_name: jellyfin
+       restart: unless-stopped
+       ports: ["8096:8096"]
+       volumes:
+         - /opt/jellyfin/config:/config
+         - /opt/jellyfin/cache:/cache
+         - /media:/media:ro
+       devices: ["/dev/dri/renderD128:/dev/dri/renderD128"]
+       group_add: ["992"]
+   ```
+7. **Checks:** the container reports healthy, `http://192.168.11.12:8096/System/Info/Public` answers (setup wizard not
+   completed at that point), and `vainfo` inside the image (iHD driver) lists the render node with H.264 decode and
+   encode, including low-power encode. A real transcode through the UI was **not** tested yet.
+
+Library paths for the Jellyfin wizard are under `/media` (for example `/media/movies`, `/media/tv`). The mount is
+read-only, so artwork/NFO saving into the media folders must stay off.
+
+**Not done yet:** HA resource and `panda` preference rule for `ct:104`, replication job `104-0` (`panda` →
+`octopus`), a replication job for VM 103, the NPM proxy host for `jellyfin.begoodguys.ovh` (target
+`192.168.11.12:8096`, websockets on), a decision on public exposure, and a restore test. Until `ct:104` and VM 103
+are replicated, a node failure leaves Jellyfin without its container disk or its library.
 
 **Vaultwarden configuration:** Docker Compose project in `/opt/vaultwarden` inside CT 102
 (`vaultwarden/server:1.37.4-alpine`, container port 80 published on 8080, data in `/opt/vaultwarden/data`). Since
@@ -191,9 +261,9 @@ invitations (`INVITATIONS_ALLOWED` is left at its default, `true`). The admin pa
 no `config.json` overrides these environment variables. The NPM proxy host for Vaultwarden forwards to
 `192.168.11.11:8080` *(operator, updated 2026-11-14)*.
 
-The `immich` and `jellyfin` rows are documented per the operator as LXC + Docker guests like `vaultwarden`.
-They were **not visible in the API on 2026-11-02** (only vmids 100 to 102 exist), so vmid, node, sizing and IP are
-`tbd` and must be filled in once the containers are confirmed.
+The `immich` row is documented per the operator as an LXC + Docker guest like `vaultwarden`. It is **not visible in
+the API** (2026-11-19), so vmid, node, sizing and IP stay `tbd` until it is built. The next free address in the LXC
+range is now `192.168.11.13`.
 
 All guests start on boot and use `vmbr0`. 7-day average CPU (guests only exist since 2026-11-01, so about one
 day of data): VM 100 about 1.3 %, CT 101 about 0.2 %, CT 102 about 0.2 %. Memory in use: VM 100 0.5 GiB of 2 GiB,
@@ -281,9 +351,9 @@ Planned by the operator; only item 2 (ZFS replication) is applied, the rest does
 4. **NFS storage on the 960 GB Kingston SSDs.** Originally the SSDs were to be removed and moved into an external
    NFS storage. *Changed 2026-11-15:* they stay in the nodes and back a **Debian NFS VM** (vmid 103,
    `192.168.11.31`; OS disk on `local-zfs`, data disk on the ZFS "media pool" `mpool`), replicated `panda` →
-   `octopus`, with HA. It serves one export, `/media`, for `immich` and `jellyfin` only; it is **not** a backup
-   target (see Step 4 of the failover plan). The
-   pools exist (2026-11-15); the VM is planned, not built.
+   `octopus`, with HA. It serves one export, `/mnt/nfs/media`, for `immich` and `jellyfin` only; it is **not** a
+   backup target (see Step 4 of the failover plan). *Status 2026-11-19:* the VM is built and HA-managed, and
+   `jellyfin` reads the export; **replication of VM 103 is still missing** and its installer ISO is still attached.
 
 **Backups**
 
@@ -438,7 +508,7 @@ rule 2). Failover tests cause downtime of the guests, so schedule them.
 | `get_vm_agent_info` (`vm_agent_get_info`, VM 100) | error; the QEMU guest agent is not enabled/reachable, so the VM's address comes from the MikroTik DHCP reservation and the Proxmox config has no static IP for it |
 | `list_ha_groups` | error (the endpoint is gone in PVE 9; `/cluster/ha/rules` returned `[]` instead) |
 | `get_node_hardware_pci`, SMART detail, journal, ceph | not requested; no Ceph in use |
-| `immich` and `jellyfin` containers | not present in the API on 2026-11-02; their vmid, node and IP are `tbd` |
+| `immich` container | not present in the API (2026-11-19); its vmid, node and IP are `tbd` (`jellyfin` now exists as CT 104) |
 | Mount point of the 960 GB XFS disks (being removed), NPM proxy host targets | not exposed by the API |
 
 Everything else in the brief was retrieved successfully.
