@@ -1,6 +1,6 @@
 # Plan: Jellyfin as an LXC guest on the Proxmox cluster
 
-**Status: plan only. Nothing in this document has been applied.** Every step changes the live cluster and needs the
+**Status: partly applied, see the [deployment record](#deployment-record-2026-11-19).** Every step changes the live cluster and needs the
 operator's explicit approval (briefing `AGENTS.md`, rule 2). No IaC is proposed (rule 6).
 
 > **Data sources, 2026-11-19, read-only.** Cluster data from the `proxmox` MCP server (nodes, guests, storage, HA,
@@ -10,6 +10,26 @@ operator's explicit approval (briefing `AGENTS.md`, rule 2). No IaC is proposed 
 > [briefing repo](https://github.com/bounteous17/home-lab-briefing); router details in
 > [home-lab-mikrotik-gateway-iac](https://github.com/bounteous17/home-lab-mikrotik-gateway-iac). This repo has no
 > `AGENTS.md`; the briefing one applies.
+
+## Deployment record (2026-11-19)
+
+Applied on the operator's request ("deploy the LXC, reusing the NFS export"). **Done:** NFS mount on both nodes, CT
+104 on `panda`, Docker + Jellyfin, GPU check. **Not done (still need decisions or approval):** HA resource,
+replication job `104-0`, NPM proxy host, Jellyfin setup wizard, VM 103 replication.
+
+| Item | Applied |
+|---|---|
+| Export reused | VM 103 serves NFSv4 only, and the real path is `192.168.11.31:/mnt/nfs/media` (not `/media`; `showmount` does not work against it). Currently empty, `root:root` `0775`, so world-readable |
+| Host mount | `/etc/fstab` on `panda` and `octopus`: `ro,vers=4.2,_netdev,nofail,x-systemd.automount` at `/mnt/media` |
+| Template | `debian-13-standard_13.6-1` downloaded to `panda:local` (newer than the 13.1-2 used by CT 101/102) |
+| CT 104 | as in section 2: unprivileged, `nesting,keyctl`, 4 cores, 2 GiB, no swap, 20 G on `local-zfs`, `192.168.11.12/24`, `onboot=1`, `mp0` bind mount of `/mnt/media` at `/media` (ro, shared), `dev0: /dev/dri/renderD128,gid=992`. No root password or SSH key set; access with `pct exec 104` from `panda` |
+| Render gid | **992 inside the CT** (993 on the hosts), as the plan predicted |
+| Jellyfin | Docker (`docker.io` 26.1 + `docker-compose` 2.26 from Debian) in `/opt/jellyfin`, image `jellyfin/jellyfin:12.4` (server 12.4.0), port 8096, config and cache under `/opt/jellyfin`, `/media` read-only, render node passed through with `group_add: 992`. Healthy; `http://192.168.11.12:8096` answers, `StartupWizardCompleted: false` |
+| GPU | `vainfo` inside the image (iHD driver 26.3.5) lists the render node with H.264 decode/encode including low-power encode. A real transcode in the Jellyfin UI is still to be tested, so `i915.enable_guc=3` was not needed so far |
+
+Deviations from the plan: NFS export path above; template point release; Docker from Debian's repos rather than
+Docker's; the `intel-media-va-driver-non-free` package is not installable (no non-free repo) and not needed, since the
+Jellyfin image ships its own drivers.
 
 ## 0. Findings that differ from the README
 
