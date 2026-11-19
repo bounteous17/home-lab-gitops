@@ -16,9 +16,7 @@ repo does not duplicate them.
 > addresses below were re-checked against the Proxmox guest configs on that date; the rest of the snapshot is
 > unchanged.
 >
-> **Update 2026-11-19:** CT 104 `jellyfin` was deployed on `panda` and VM 103 `nfs` (already running) was recorded.
-> Live state was re-read through the API and read-only SSH; sections 2, 3, 4 and 6 and the Roadmap were adjusted.
-> The full plan and deployment record is in [`jellyfin-lxc-plan.md`](jellyfin-lxc-plan.md).
+> **Update 2026-11-19:** CT 104 `jellyfin` deployed on `panda`; VM 103 `nfs` recorded (live state re-read).
 
 ## Cluster at a glance
 
@@ -144,17 +142,13 @@ last replica, but **without a QDevice that only happens after quorum is forced b
   `octopus` the same day). The NFS VM on it (VM 103) now exists (see section 6); it is HA-managed but **not yet
   replicated**.
 
-**NFS media mount on the nodes (2026-11-19).** VM 103 serves NFSv4 only, and the exported path is
-`192.168.11.31:/mnt/nfs/media` (not `/media`; `showmount` does not work against an NFSv4-only server). Both nodes
-mount it read-only at `/mnt/media` through this `/etc/fstab` line (the same on `panda` and `octopus`), so an
-unreachable NFS VM never blocks a node's boot:
+**NFS media mount (2026-11-19).** VM 103 serves NFSv4 only, export `192.168.11.31:/mnt/nfs/media`. Both nodes mount
+it read-only at `/mnt/media` (an unprivileged LXC cannot mount NFS, so guests get a bind mount). `/etc/fstab`, same on
+both nodes; `nofail` + automount means a down NFS VM never blocks boot:
 
 ```
 192.168.11.31:/mnt/nfs/media /mnt/media nfs4 ro,vers=4.2,_netdev,nofail,x-systemd.automount,x-systemd.idle-timeout=600,x-systemd.mount-timeout=15 0 0
 ```
-
-The nodes mount it, not the containers, because an unprivileged LXC cannot mount NFS; guests get it as a bind mount.
-The share is currently empty, `root:root` `0775`.
 
 ## 4. Backups
 
@@ -207,32 +201,27 @@ LXCs `.10`-`.29` and VMs `.30`-`.49`, each allocated from the lowest free addres
 | 104 | `jellyfin` | LXC (unprivileged, nesting, keyctl) | `panda` | 4 | 2 GiB, no swap | 20 G on `local-zfs` | 192.168.11.12 (static) | Debian 13, Docker inside | **no (yet)** | Jellyfin media server | `jellyfin` |
 | tbd | `immich` | LXC + Docker | tbd | tbd | tbd | tbd | tbd | tbd | tbd | photo library | `immich` |
 
-### Jellyfin (CT 104), how it was set up on 2026-11-19
+### Jellyfin (CT 104) setup, 2026-11-19
 
-Plan and decisions: [`jellyfin-lxc-plan.md`](jellyfin-lxc-plan.md). Steps as applied, all on `panda` unless noted:
+All on `panda`. Access to the CT is `pct enter 104` (no root password or SSH key set).
 
-1. **NFS mount** on both nodes (section 3).
-2. **Template:** `pveam download local debian-13-standard_13.6-1_amd64.tar.zst` (`panda:local` had none).
-3. **Container:** `pct create 104` from that template with `--unprivileged 1 --features nesting=1,keyctl=1 --cores 4
-   --memory 2048 --swap 0 --onboot 1 --rootfs local-zfs:20`, `net0` on `vmbr0` with static `192.168.11.12/24` via
-   gateway `192.168.11.1`, DNS `1.1.1.1`, and `mp0: /mnt/media,mp=/media,ro=1,shared=1,backup=0`. No root password or
-   SSH key was set; access is `pct exec 104` from `panda`.
-4. **GPU passthrough:** the node's `/dev/dri/renderD128` (group `render`, gid 993 on the hosts; both nodes have the
-   same Intel Alder Lake-N iGPU) is passed with `pct set 104 --dev0 /dev/dri/renderD128,gid=992`. **992 is the
-   `render` gid inside the Debian 13 container**, found with `getent group render` after the first start. The
-   container was rebooted afterwards. This is device sharing, not PCI passthrough: the host keeps the GPU and no
-   IOMMU change or host reboot was needed.
-5. **Docker:** `docker.io` 26.1 and `docker-compose` 2.26 from Debian's repos. (`intel-media-va-driver-non-free` is
-   not installable without the non-free repo and is not needed: the Jellyfin image ships its own drivers.)
-6. **Jellyfin:** Docker Compose project in `/opt/jellyfin` (image `jellyfin/jellyfin:12.4`, server 12.4.0, port 8096
-   published, config in `/opt/jellyfin/config`, cache and transcodes in `/opt/jellyfin/cache`, `/media` mounted
-   read-only, the render node passed as a device with `group_add: "992"`).
-
+1. NFS mount on both nodes (section 3).
+2. Template: `pveam download local debian-13-standard_13.6-1_amd64.tar.zst`.
+3. Container:
+   ```
+   pct create 104 local:vztmpl/debian-13-standard_13.6-1_amd64.tar.zst --hostname jellyfin --unprivileged 1 \
+     --features nesting=1,keyctl=1 --cores 4 --memory 2048 --swap 0 --onboot 1 --rootfs local-zfs:20 \
+     --net0 name=eth0,bridge=vmbr0,firewall=1,gw=192.168.11.1,ip=192.168.11.12/24,type=veth --nameserver 1.1.1.1 \
+     --mp0 /mnt/media,mp=/media,ro=1,shared=1,backup=0
+   ```
+4. GPU: `pct set 104 --dev0 /dev/dri/renderD128,gid=992`, then reboot the CT. 992 is the `render` gid **inside** the CT
+   (`getent group render`; it is 993 on the nodes). Both nodes have the same Intel iGPU, so HA failover keeps it.
+5. Docker: `apt install docker.io docker-compose` in the CT.
+6. `/opt/jellyfin/docker-compose.yml`, then `docker-compose up -d`:
    ```yaml
    services:
      jellyfin:
        image: jellyfin/jellyfin:12.4
-       container_name: jellyfin
        restart: unless-stopped
        ports: ["8096:8096"]
        volumes:
@@ -242,17 +231,15 @@ Plan and decisions: [`jellyfin-lxc-plan.md`](jellyfin-lxc-plan.md). Steps as app
        devices: ["/dev/dri/renderD128:/dev/dri/renderD128"]
        group_add: ["992"]
    ```
-7. **Checks:** the container reports healthy, `http://192.168.11.12:8096/System/Info/Public` answers (setup wizard not
-   completed at that point), and `vainfo` inside the image (iHD driver) lists the render node with H.264 decode and
-   encode, including low-power encode. A real transcode through the UI was **not** tested yet.
+7. Jellyfin wizard at `http://192.168.11.12:8096`, library paths under `/media`. Dashboard, Playback, Transcoding:
+   hardware acceleration **VAAPI**, device `/dev/dri/renderD128`, enable hardware decoding for the codecs.
+   **Result: GPU decoding works** (operator-confirmed on real NFS movies). The mount is read-only, so keep artwork/NFO
+   saving into media folders off. To watch the GPU: `apt install intel-gpu-tools` on the node, then `intel_gpu_top`
+   (not installed).
 
-Library paths for the Jellyfin wizard are under `/media` (for example `/media/movies`, `/media/tv`). The mount is
-read-only, so artwork/NFO saving into the media folders must stay off.
-
-**Not done yet:** HA resource and `panda` preference rule for `ct:104`, replication job `104-0` (`panda` →
-`octopus`), a replication job for VM 103, the NPM proxy host for `jellyfin.begoodguys.ovh` (target
-`192.168.11.12:8096`, websockets on), a decision on public exposure, and a restore test. Until `ct:104` and VM 103
-are replicated, a node failure leaves Jellyfin without its container disk or its library.
+**Still to do:** HA resource and replication job for `ct:104`, replication for VM 103 (until then a node failure
+loses the container disk or the library), the NPM proxy host `jellyfin.begoodguys.ovh` to `192.168.11.12:8096` with
+websockets on, a decision on public exposure, a restore test.
 
 **Vaultwarden configuration:** Docker Compose project in `/opt/vaultwarden` inside CT 102
 (`vaultwarden/server:1.37.4-alpine`, container port 80 published on 8080, data in `/opt/vaultwarden/data`). Since
