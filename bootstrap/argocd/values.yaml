@@ -1,0 +1,31 @@
+# Helm values for the official Argo CD chart.
+#
+# TLS is terminated at Nginx Proxy Manager (192.168.11.10), which forwards
+# plain HTTP to Traefik on the k3s control-plane node (192.168.11.30:80).
+# Traefik routes by Host header to this Ingress, and argocd-server serves
+# plain HTTP internally because `server.insecure` is enabled.
+
+global:
+  domain: argocd.malloc.es
+
+configs:
+  cm:
+    # External URL used for OAuth/Dex callbacks and generated links.
+    url: https://argocd.malloc.es
+  params:
+    # NPM terminates TLS; argocd-server must not redirect to its own HTTPS.
+    server.insecure: "true"
+
+server:
+  ingress:
+    enabled: true
+    controller: generic
+    ingressClassName: traefik
+    hostname: argocd.malloc.es
+    path: /
+    pathType: Prefix
+    # TLS is terminated at NPM, not at the Traefik ingress.
+    tls: false
+    annotations:
+      # NPM talks HTTP to Traefik's `web` entrypoint on port 80.
+      traefik.ingress.kubernetes.io/router.entrypoints: web
