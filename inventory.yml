@@ -1,0 +1,34 @@
+k3s_cluster:
+  children:
+    server:
+      hosts:
+        k3s-control-plane:
+          ansible_host: 192.168.11.30
+    agent:
+      hosts:
+        # lion:
+        #   ansible_host: 192.168.11.51
+        # eagle:
+        #   ansible_host: 192.168.11.50
+        shark:
+          ansible_host: 192.168.11.53
+        penguin:
+          ansible_host: 192.168.11.52
+  vars:
+    ansible_user: bounteous   # becomes root via become; differs on Arch vs Pi if users differ, set per-host instead
+    k3s_version: "v1.37.4+k3s1"
+    api_endpoint: "192.168.11.30"
+    k3s_server_config_mode: "0600"   # collection default is 0644; your README requires 0600
+    cluster_context: home-lab
+
+    server_config_yaml: |
+      node-name: k3s-control-plane
+      write-kubeconfig-mode: "0600"
+      node-taint:
+        - node-role.kubernetes.io/control-plane=true:NoSchedule
+      tls-san:
+        - 192.168.11.30
+
+    agent_config_yaml: |
+      node-label:
+        - hardware=rpi4
