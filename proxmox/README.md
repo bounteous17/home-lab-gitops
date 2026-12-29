@@ -1,11 +1,11 @@
-# home-lab-proxmox-ansible
+# Proxmox VE cluster
 
 Documentation of the Proxmox VE cluster that runs my home lab. This phase is **documentation only**: no
 Ansible/IaC code yet.
 
-Global context lives in the briefing repo, [`bounteous17/home-lab-briefing`](https://github.com/bounteous17/home-lab-briefing)
+Global context lives in the briefing repo, [`docs/`](../docs/README.md)
 (CIDR plan, `*.begoodguys.ovh` service catalog, hardware/energy summary, security posture). Router details are in
-[`bounteous17/home-lab-mikrotik-gateway-iac`](https://github.com/bounteous17/home-lab-mikrotik-gateway-iac). This
+[`mikrotik/`](../mikrotik/README.md). This
 repo does not duplicate them.
 
 > **Snapshot taken 2026-11-02** through the Proxmox API (read-only calls only), plus hardware facts the operator
@@ -189,7 +189,7 @@ Gaps: no off-node copy, no off-site copy, no pruning, no restore test on record,
 LAN plan and the MikroTik side are in the briefing and gateway repos.
 
 Address convention (the plan itself is the "Network plan" in the
-[briefing repo](https://github.com/bounteous17/home-lab-briefing)): Proxmox host machines use `.100`-`.109`,
+[briefing repo](../docs/README.md)): Proxmox host machines use `.100`-`.109`,
 LXCs `.10`-`.29` and VMs `.30`-`.49`, each allocated from the lowest free address.
 
 ## 6. Guests
@@ -261,7 +261,7 @@ CT 101 0.18 GiB, CT 102 0.15 GiB.
 ### Nginx Proxy Manager proxy hosts
 
 Catalog names follow `<service>.begoodguys.ovh`; the old `*.home-lab.begoodguys.ovh` names are deprecated. The
-authoritative URL list is the catalog in the [briefing repo](https://github.com/bounteous17/home-lab-briefing).
+authoritative URL list is the catalog in the [briefing repo](../docs/README.md).
 Proxy hosts documented as live *(operator)*, by backend type:
 
 | Backend | Services |
@@ -286,7 +286,7 @@ served by the k3s cluster and are not Proxmox guests.
 | apt repositories | Debian trixie + trixie-updates + trixie-security enabled; **PVE enterprise and Ceph enterprise repositories enabled**; no-subscription repository **not** enabled |
 | Subscription | none |
 | Pending updates | none reported by the API on either node |
-| Update policy | OS and package updates of the nodes are to be run through Ansible from the planned repo `home-lab-os-ansible` (**planned, not created yet**). Until then they are manual (last `apt update` tasks ran on 2026-10-31 and 2026-11-01) |
+| Update policy | OS and package updates of the nodes are to be run through Ansible from the planned [`os/`](../os/README.md) module (**planned, not created yet**). Until then they are manual (last `apt update` tasks ran on 2026-10-31 and 2026-11-01) |
 | Time sync | chrony on both nodes |
 | Management | web UI / SSH on each node (192.168.11.100 and .101) |
 
@@ -363,7 +363,7 @@ Planned by the operator; only item 2 (ZFS replication) is applied, the rest does
 
 6. **Working notifications.** Configure a real notification target (SMTP relay, Gotify or ntfy) in Proxmox and
    route at least backup and HA events to it, replacing the unrelayed `mail-to-root`.
-7. **Node updates via Ansible** from the planned `home-lab-os-ansible` repo (not created yet). The enterprise-repo
+7. **Node updates via Ansible** from the planned [`os/`](../os/README.md) module (not created yet). The enterprise-repo
    issue (recommendation 6) remains a known issue until that is done; the repo setup is a natural first task for it.
 
 ## Failover and recovery plan

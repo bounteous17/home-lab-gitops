@@ -1,12 +1,13 @@
-# home-lab-briefing
+# Home lab briefing
 
-A starting point for understanding and accessing the resources that make up my home lab.
+A starting point for understanding the resources that make up my home lab.
 
-This repo is the **welcome page** — for humans and for LLM agents. It holds only the facts that span the whole
-lab (network plan, domain, service catalog, hardware, energy, security posture) and points to a dedicated
-repository for everything else. If you are an agent, read [AGENTS.md](AGENTS.md) next.
+This directory is the **briefing** — for humans and for LLM agents. It holds only the facts that span the whole
+lab (network plan, domain, service catalog, hardware, energy, security posture); everything else lives in its own
+top-level directory of this repository. For the overall structure, see the root [`README.md`](../README.md) and
+[`AGENTS.md`](../AGENTS.md). If you are an agent, read the root [`AGENTS.md`](../AGENTS.md) next.
 
-- [Repositories](#repositories)
+- [Directories](#directories)
 - [Big picture](#big-picture)
 - [Network plan](#network-plan)
 - [Domain & service catalog](#domain--service-catalog)
@@ -15,22 +16,22 @@ repository for everything else. If you are an agent, read [AGENTS.md](AGENTS.md)
 - [Energy cost](#energy-cost)
 - [Security](#security)
 
-## Repositories
+## Directories
 
-| Repository | Owns |
+| Directory | Owns |
 |---|---|
-| [home-lab-briefing](https://github.com/bounteous17/home-lab-briefing) (this repo) | Lab-wide facts: CIDR plan, domain & catalog, hardware, energy, general security |
-| [home-lab-mikrotik-gateway-iac](https://github.com/bounteous17/home-lab-mikrotik-gateway-iac) | MikroTik gateway: interfaces/bridges, DHCP reservations, DNS, firewall, NAT & hairpin, WireGuard |
-| [home-lab-proxmox-ansible](https://github.com/bounteous17/home-lab-proxmox-ansible) | Proxmox VE cluster: nodes, HA, storage, backups, networking, VMs/LXCs (incl. Nginx Proxy Manager) |
-| [home-lab-k3s-ansible](https://github.com/bounteous17/home-lab-k3s-ansible) | k3s cluster provisioning: control-plane VM + Raspberry Pi agents |
-| [home-lab-k3s-argocd](https://github.com/bounteous17/home-lab-k3s-argocd) | Apps running on k3s, deployed GitOps-style with Argo CD |
-| `home-lab-os-ansible` (planned, not created yet) | OS patching for every host: Raspberry Pis, Arch control-plane VM, Proxmox nodes |
+| [`docs/`](./) (this directory) | Lab-wide facts: CIDR plan, domain & catalog, hardware, energy, general security |
+| [`mikrotik/`](../mikrotik/README.md) | MikroTik gateway: interfaces/bridges, DHCP reservations, DNS, firewall, NAT & hairpin, WireGuard |
+| [`proxmox/`](../proxmox/README.md) | Proxmox VE cluster: nodes, HA, storage, backups, networking, VMs/LXCs (incl. Nginx Proxy Manager) |
+| [`k3s/`](../k3s/README.md) | k3s cluster provisioning: control-plane VM + Raspberry Pi agents |
+| [`argocd/`](../argocd/README.md) | Apps running on k3s, deployed GitOps-style with Argo CD |
+| [`os/`](../os/README.md) (planned, not created yet) | OS patching for every host: Raspberry Pis, Arch control-plane VM, Proxmox nodes |
 
 ## Big picture
 
 Everything lives physically in the same place, on one shelf:
 
-![Home lab shelf](docs/img/home-lab-rack.jpg)
+![Home lab shelf](img/home-lab-rack.jpg)
 
 Top shelf: MikroTik gateway (left) and the 5-port gigabit switch (right). Middle: UPS (white box), USB power
 hub and the 4 Raspberry Pi 4B. Bottom: the two Intel N95 mini PCs running Proxmox VE.
@@ -83,7 +84,7 @@ Address plan inside 192.168.11.0/24. Each range is allocated **sequentially from
 
 Everything below `.200` is static or a router reservation, so the DHCP pool never overlaps a planned address.
 DHCP reservations, bridges and port mapping live in
-[home-lab-mikrotik-gateway-iac](https://github.com/bounteous17/home-lab-mikrotik-gateway-iac).
+[mikrotik/](../mikrotik/README.md).
 
 ## Domain & service catalog
 
@@ -104,20 +105,20 @@ How a request reaches a service:
 
 | Service | URL | Runs on | Details in |
 |---|---|---|---|
-| Vaultwarden | https://vaultwarden.begoodguys.ovh | Proxmox LXC (Docker) | [proxmox](https://github.com/bounteous17/home-lab-proxmox-ansible) |
-| Immich | https://immich.begoodguys.ovh | Proxmox LXC (Docker) | [proxmox](https://github.com/bounteous17/home-lab-proxmox-ansible) |
-| Jellyfin | https://jellyfin.begoodguys.ovh | Proxmox LXC (Docker) | [proxmox](https://github.com/bounteous17/home-lab-proxmox-ansible) |
-| qBittorrent | https://qbittorrent.begoodguys.ovh | k3s | [k3s-argocd](https://github.com/bounteous17/home-lab-k3s-argocd) |
-| Linkwarden | https://linkwarden.begoodguys.ovh | k3s | [k3s-argocd](https://github.com/bounteous17/home-lab-k3s-argocd) |
-| Nextcloud | https://nextcloud.begoodguys.ovh | k3s | [k3s-argocd](https://github.com/bounteous17/home-lab-k3s-argocd) |
+| Vaultwarden | https://vaultwarden.begoodguys.ovh | Proxmox LXC (Docker) | [proxmox](../proxmox/README.md) |
+| Immich | https://immich.begoodguys.ovh | Proxmox LXC (Docker) | [proxmox](../proxmox/README.md) |
+| Jellyfin | https://jellyfin.begoodguys.ovh | Proxmox LXC (Docker) | [proxmox](../proxmox/README.md) |
+| qBittorrent | https://qbittorrent.begoodguys.ovh | k3s | [k3s-argocd](../argocd/README.md) |
+| Linkwarden | https://linkwarden.begoodguys.ovh | k3s | [k3s-argocd](../argocd/README.md) |
+| Nextcloud | https://nextcloud.begoodguys.ovh | k3s | [k3s-argocd](../argocd/README.md) |
 
 Infrastructure UIs:
 
 | UI | URL | Runs on | Details in |
 |---|---|---|---|
-| Proxmox VE | https://proxmox.begoodguys.ovh | Proxmox cluster | [proxmox](https://github.com/bounteous17/home-lab-proxmox-ansible) |
-| Nginx Proxy Manager | https://npm.begoodguys.ovh | Proxmox LXC | [proxmox](https://github.com/bounteous17/home-lab-proxmox-ansible) |
-| Argo CD | https://argocd.begoodguys.ovh | k3s | [k3s-argocd](https://github.com/bounteous17/home-lab-k3s-argocd) |
+| Proxmox VE | https://proxmox.begoodguys.ovh | Proxmox cluster | [proxmox](../proxmox/README.md) |
+| Nginx Proxy Manager | https://npm.begoodguys.ovh | Proxmox LXC | [proxmox](../proxmox/README.md) |
+| Argo CD | https://argocd.begoodguys.ovh | k3s | [k3s-argocd](../argocd/README.md) |
 
 Immich and Jellyfin run as LXC containers rather than on k3s so they can use the mini PCs' full compute; the
 Raspberry Pis and the control-plane VM are too small for media transcoding and ML workloads.
@@ -142,13 +143,13 @@ storage (not bought yet) for backups and media.
 
 | Cluster | Members | Notes | Details in |
 |---|---|---|---|
-| Proxmox VE 9.2 (`homelab`) | `panda`, `octopus` | Hosts NPM, the LXC apps and the k3s control-plane VM, all HA-managed | [home-lab-proxmox-ansible](https://github.com/bounteous17/home-lab-proxmox-ansible) |
-| k3s v1.35 | `k3s-control-plane` (VM) + `lion`, `eagle`, `shark`, `penguin` | Single control-plane node, meant to be covered by Proxmox HA | [home-lab-k3s-ansible](https://github.com/bounteous17/home-lab-k3s-ansible), [home-lab-k3s-argocd](https://github.com/bounteous17/home-lab-k3s-argocd) |
+| Proxmox VE 9.2 (`homelab`) | `panda`, `octopus` | Hosts NPM, the LXC apps and the k3s control-plane VM, all HA-managed | [proxmox/](../proxmox/README.md) |
+| k3s v1.35 | `k3s-control-plane` (VM) + `lion`, `eagle`, `shark`, `penguin` | Single control-plane node, meant to be covered by Proxmox HA | [k3s/](../k3s/README.md), [argocd/](../argocd/README.md) |
 
 > **HA caveat:** the single k3s control plane is only as available as Proxmox HA makes it. Today the Proxmox
 > cluster has 2 votes, no QDevice and no storage replication, so losing either node stops every HA guest
 > (control plane, NPM, Vaultwarden). The fix (QDevice + ZFS replication) is on the
-> [Proxmox roadmap](https://github.com/bounteous17/home-lab-proxmox-ansible).
+> [Proxmox roadmap](../proxmox/README.md).
 
 ## Energy cost
 
@@ -191,7 +192,7 @@ readings when available.
   lab/VPN-only enforcement, the NAT rule details and the 2026-11-02 legacy-rule cleanup and 443 fix (a DMZ-arriving
   packet has dst 192.168.1.50, the router's own address, so `dst-address-type=unicast` on the 443 rule never
   matched), in
-  [home-lab-mikrotik-gateway-iac](https://github.com/bounteous17/home-lab-mikrotik-gateway-iac).
+  [mikrotik/](../mikrotik/README.md).
 - **Diagnosing ingress problems:** test from *outside* the network (e.g. check-host.net) and compare
   `/ip firewall nat print stats` counters before/after; internal tests pass via hairpin NAT even when the WAN path is
   broken.

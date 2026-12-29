@@ -7,7 +7,7 @@ spec:
   description: Shared cluster infrastructure
   sourceRepos:
     - https://charts.longhorn.io
-    - https://github.com/bounteous17/home-lab-k3s-argocd.git
+    - https://github.com/bounteous17/home-lab-gitops.git
   destinations:
     - server: https://kubernetes.default.svc
       namespace: longhorn-system

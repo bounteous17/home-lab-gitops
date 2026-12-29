@@ -6,7 +6,7 @@ metadata:
 spec:
   description: User workloads on the home-lab k3s cluster
   sourceRepos:
-    - https://github.com/bounteous17/home-lab-k3s-argocd.git
+    - https://github.com/bounteous17/home-lab-gitops.git
   destinations:
     - server: https://kubernetes.default.svc
       namespace: qbittorrent

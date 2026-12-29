@@ -6,9 +6,9 @@ metadata:
 spec:
   project: apps
   source:
-    repoURL: https://github.com/bounteous17/home-lab-k3s-argocd.git
+    repoURL: https://github.com/bounteous17/home-lab-gitops.git
     targetRevision: main
-    path: apps/qbittorrent/manifests
+    path: argocd/apps/qbittorrent/manifests
   destination:
     server: https://kubernetes.default.svc
     namespace: qbittorrent

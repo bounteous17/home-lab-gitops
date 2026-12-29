@@ -1,9 +1,12 @@
-# home-lab-k3s-argocd
+# k3s workloads (Argo CD)
+
+> **Working directory:** the paths and commands in this directory are relative to `argocd/` (the GitOps root of
+> this repository). Argo CD's own `spec.source.path` values are repo-root-relative (`argocd/apps/...`).
 
 GitOps for the home-lab k3s cluster: Argo CD watches this repo and reconciles the workloads.
 No secrets in Git — only SOPS/age-encrypted files; the age private key lives only in the `argocd` namespace (KSOPS) and offline backup.
 
-Owned elsewhere: cluster → [`home-lab-k3s-ansible`](https://github.com/bounteous17/home-lab-k3s-ansible); NPM → [`home-lab-proxmox-ansible`](https://github.com/bounteous17/home-lab-proxmox-ansible); catalog/network/security → [`home-lab-briefing`](https://github.com/bounteous17/home-lab-briefing).
+Owned elsewhere: cluster → [`k3s/`](../k3s/README.md); NPM → [`proxmox/`](../proxmox/README.md); catalog/network/security → [`docs/`](../docs/README.md).
 
 ## First-time install (manual)
 

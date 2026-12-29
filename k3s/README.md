@@ -1,4 +1,4 @@
-# home-lab-k3s-ansible
+# k3s cluster provisioning
 
 Deploy and upgrade **k3s** with Ansible code maintained in this repository. No external Ansible k3s Galaxy project.
 
@@ -35,4 +35,4 @@ The server writes its kubeconfig with mode `0600` and includes `192.168.11.30` i
 1. **Install:** deploy the server first, verify the API, then join agents and wait for every node to become `Ready`.
 2. **Upgrade:** change `k3s_version` in one place. Upgrade the server first, then each agent separately: drain, upgrade, uncordon, and wait for `Ready`.
 3. **Remove an agent:** drain it, delete the Kubernetes node, and run the k3s agent uninstall script. Its local volumes are lost.
-4. **Backup:** control-plane state is protected by the Proxmox backup of VM 100. Workloads are managed separately by Argo CD.
+4. **Backup:** control-plane state is protected by the Proxmox backup of VM 100. Workloads are managed separately by [Argo CD](../argocd/README.md).

@@ -1,4 +1,4 @@
-# home-lab-mikrotik-gateway-iac
+# MikroTik gateway
 
 Documentation of the MikroTik gateway that fronts the home lab, captured **as it is configured today**
 (RouterOS 7.24.4, snapshot taken 2026-11-02; DHCP and NAT sections updated 2026-11-14 for the lab re-addressing). IaC for this router is a later phase; this README is the
@@ -7,7 +7,7 @@ reference the IaC will be built (and verified) against.
 > **Scope.** This repo owns the *router view* only: ports, bridges, DHCP, DNS, firewall/NAT, WireGuard and the
 > management plane. The global addressing plan, the `*.begoodguys.ovh` domain and service catalog, hardware
 > inventory, energy cost and general security posture live in
-> [`bounteous17/home-lab-briefing`](https://github.com/bounteous17/home-lab-briefing) and are linked, not restated, here.
+> [`docs/`](../docs/README.md) and are linked, not restated, here.
 >
 > **Redaction.** Passwords, WireGuard keys, public WAN IPs, the router serial number (and the DDNS name derived
 > from it) and full MAC addresses are intentionally omitted. MACs are referred to by vendor (OUI) only.
@@ -42,7 +42,7 @@ reference the IaC will be built (and verified) against.
 | Identity | `MikroTik` (default) |
 
 Addressing plan, service catalog and host inventory: see the
-[briefing repo](https://github.com/bounteous17/home-lab-briefing).
+[briefing repo](../docs/README.md).
 
 ## Topology
 
@@ -115,7 +115,7 @@ Which device sits on which port can only be partly inferred from the bridge host
 Proxmox mini PCs (.100/.101), Proxmox guests (QEMU/Proxmox OUI) and Raspberry Pis (RPi OUI) all in
 `bridge-home-lab`, reachable through `ether6`/`ether7`/`ether8` (the multiple MACs per port indicate downstream
 switching, i.e. the external unmanaged switch and/or hypervisor bridges). The authoritative physical wiring belongs in the
-[briefing repo](https://github.com/bounteous17/home-lab-briefing).
+[briefing repo](../docs/README.md).
 
 > **Port speed caveat.** On the RB2011UiAS only `ether1`–`ether5` (and `sfp1`) are gigabit; `ether6`–`ether10` are
 > 10/100 ports on a second switch chip. All three active lab uplinks (`ether6/7/8`) negotiate **100 Mbps**, so
@@ -186,14 +186,14 @@ Clients are given Cloudflare DNS directly, **not** the router as resolver (see [
 
 `dhcp2` was narrowed from `.2–.254` to `.200–.254` on 2026-11-14 when the lab LAN was re-addressed. The full range
 plan (which block is for what) is owned by the briefing repo, see its
-[Network plan](https://github.com/bounteous17/home-lab-briefing#network-plan); this repo only configures the pool,
+[Network plan](../docs/README.md#network-plan); this repo only configures the pool,
 the reservations and the NAT targets below. Everything below `.200` is static or reserved, so the pool is only for
 transient clients.
 
 ### Static reservations (`bridge-home-lab`, `dhcp2`)
 
 Reservations are bound by MAC with a matching client-id (the MAC is not recorded here); the reservation comment holds
-the host name. The authoritative host inventory is in the [briefing repo](https://github.com/bounteous17/home-lab-briefing).
+the host name. The authoritative host inventory is in the [briefing repo](../docs/README.md).
 
 | IP | Comment (name) | NIC vendor (OUI) | Role | Note |
 |---|---|---|---|---|
@@ -242,13 +242,13 @@ Observations:
 - This is a **minimal split-horizon**: exactly one `begoodguys.ovh` name is overridden. All other
   `*.begoodguys.ovh` names are resolved by Cloudflare/public DNS.
 - **Deprecated naming:** `*.home-lab.begoodguys.ovh` is the old scheme. Catalog services now use
-  `<service>.begoodguys.ovh` (see the [briefing repo](https://github.com/bounteous17/home-lab-briefing)); the
+  `<service>.begoodguys.ovh` (see the [briefing repo](../docs/README.md)); the
   `jellyfin.home-lab…` entry is legacy and should be removed with the other legacy items.
 - DHCP clients in both bridges are told to use 1.1.1.1/1.0.0.1, **not** the router, so they never see the override;
   it only helps devices that explicitly use the MikroTik as resolver.
 - WireGuard clients are configured with 1.1.1.1 (and 1.0.0.1 for two of the three peers) as DNS, not the router.
   Catalog names therefore have to resolve through public DNS (see the
-  [briefing repo](https://github.com/bounteous17/home-lab-briefing) for how the catalog domain is published).
+  [briefing repo](../docs/README.md) for how the catalog domain is published).
 - No DNS rebinding protection/filtering, and no `allow-remote-requests` restriction (see [section 9](#9-known-issues-and-recommended-improvements)).
 
 ## 5. Firewall filter
@@ -356,7 +356,7 @@ How VPN clients reach the lab:
 3. `forward` rule 4 accepts everything coming from `wg1`, so a client can reach `bridge-home-lab`, `bridge-people`
    and the Internet (masqueraded by rule 4). There is **no per-peer restriction**: every peer has the same "full access".
 4. DNS: peers use Cloudflare, not the router, so catalog hostnames (`*.begoodguys.ovh`) must resolve publicly
-   to an address the VPN can route (see the [briefing repo](https://github.com/bounteous17/home-lab-briefing)).
+   to an address the VPN can route (see the [briefing repo](../docs/README.md)).
    NPM (on Proxmox) then terminates TLS and proxies to the LXC/VM backends.
 
 The catalog is meant to be used only from the home-lab network and WireGuard. The router does not enforce that;
@@ -384,7 +384,7 @@ VPN clients that resolve the public IP still reach NPM.
 | Upstream | The ISP router DMZ forwards everything, so nothing upstream filters 80/443 either. |
 
 Enforcement therefore depends **entirely on NPM** (access lists on its proxy hosts), which is out of scope for this repo
-(see [`home-lab-proxmox-ansible`](https://github.com/bounteous17/home-lab-proxmox-ansible)) and cannot be verified from the
+(see [`proxmox/`](../proxmox/README.md)) and cannot be verified from the
 router. Any host that sends TCP 80/443 to the public IP, or to `192.168.1.50` from the ISP LAN, is delivered to the next hop;
 what it gets depends on NPM. This is tracked as the top item in [section 9](#9-known-issues-and-recommended-improvements).
 
@@ -457,7 +457,7 @@ Groups are the three RouterOS defaults (`read`, `write`, `full`).
 Export read-only with the default `export` (sensitive values hidden, never `show-sensitive`); example:
 `ssh bounteous@192.168.11.1 '/export terse' > mikrotik-YYYY-MM-DD.rsc`. Review before committing: even the default
 export contains WireGuard **public** keys, the serial number and the DDNS name, which must not be published
-(see [Redaction](#home-lab-mikrotik-gateway-iac)).
+(see [Redaction](#mikrotik-gateway)).
 
 ## 9. Known issues and recommended improvements
 
@@ -466,7 +466,7 @@ home-lab/MikroTik hardening guidance.
 
 | # | Observation | Why it matters | Suggested direction |
 |---|---|---|---|
-| 1 | **HIGH: catalog exposure is not enforced by the router.** Intended policy is LAN + WireGuard only, but the 80/443 dst-NATs have no source restriction and there are no drop rules; enforcement depends solely on NPM (out of scope, [`home-lab-proxmox-ansible`](https://github.com/bounteous17/home-lab-proxmox-ansible)). | The ISP-DMZ makes 80/443 (and anything else) reachable from the Internet and the ISP LAN. A mistake in NPM exposes the catalog. | Add `src-address-list` (lab, VPN) to rules 2/3 and/or drop new dst-NATed connections from `ether1` except from allowed sources; use `connection-nat-state=dstnat` in `forward`. |
+| 1 | **HIGH: catalog exposure is not enforced by the router.** Intended policy is LAN + WireGuard only, but the 80/443 dst-NATs have no source restriction and there are no drop rules; enforcement depends solely on NPM (out of scope, [`proxmox/`](../proxmox/README.md)). | The ISP-DMZ makes 80/443 (and anything else) reachable from the Internet and the ISP LAN. A mistake in NPM exposes the catalog. | Add `src-address-list` (lab, VPN) to rules 2/3 and/or drop new dst-NATed connections from `ether1` except from allowed sources; use `connection-nat-state=dstnat` in `forward`. |
 | 2 | **HIGH: no default-drop in `input`.** Only a WireGuard accept exists. | Router services reachable from `ether1` are effectively on the Internet; SSH/Winbox/web are limited only by `available-from`, and DNS, `btest` and MAC services are unrestricted. | Standard input chain: accept established/related, drop invalid, accept WG, accept management from the lab/VPN/ISP-LAN lists, **drop the rest**. |
 | 3 | **Open DNS resolver** (`allow-remote-requests=yes`, no input filtering). | Reachable via the DMZ; abusable for amplification. | Restrict udp/tcp 53 in `input` to the bridges and `wg1`. |
 | 4 | **No forward drop / no segregation** between `ether1`, `bridge-people`, `bridge-home-lab`, `wg1`. | A device on the people network can reach the lab; any VPN peer can reach everything. | `LAN`/`WAN` interface lists, drop invalid, drop `WAN`→LAN that is not dst-NATed, block `bridge-people` → `bridge-home-lab`. |
@@ -500,4 +500,4 @@ Planned, **not done**:
 ## Related
 
 - Briefing repo (addressing plan, domain and service catalog, hardware inventory, energy cost, security posture):
-  <https://github.com/bounteous17/home-lab-briefing>
+  <../docs/README.md>

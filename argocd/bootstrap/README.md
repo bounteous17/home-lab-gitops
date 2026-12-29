@@ -43,7 +43,7 @@ kubectl -n argocd create secret generic sops-age \
 
 ## 3. Install Argo CD
 
-From the repository root:
+From the `argocd/` directory:
 
 ```bash
 helm repo add argo https://argoproj.github.io/argo-helm
@@ -82,7 +82,7 @@ and let Argo CD sync the workloads.
 
 ## 4. Configure Nginx Proxy Manager
 
-In NPM (`192.168.11.10`, managed by `home-lab-proxmox-ansible`), add a Proxy
+In NPM (`192.168.11.10`, managed by the [`proxmox/`](../../proxmox/README.md) module), add a Proxy
 Host:
 
 ### Details
