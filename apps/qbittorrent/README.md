@@ -5,7 +5,8 @@ LinuxServer.io qBittorrent on k3s, exposed at `https://qbittorrent.malloc.es` vi
 - Namespace: `qbittorrent`
 - Workloads: `manifests/` (Kustomize)
 - Argo CD app: `application.yaml` (project `apps`)
-- Config/downloads: `local-path` PVCs (`1Gi` config, `10Gi` downloads)
+- Config: `local-path` PVC (`1Gi`)
+- Downloads: NFS export `192.168.11.31:/mnt/nfs/media` (the same media export Jellyfin uses), mounted at `/downloads`; export must be writable from the k3s nodes
 - Password: `manifests/qbittorrent-config.sops.yaml` holds a Kubernetes Secret with
   `qBittorrent.conf` and a PBKDF2-hashed WebUI password. It is decrypted by KSOPS.
 

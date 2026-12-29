@@ -92,8 +92,9 @@ spec:
           persistentVolumeClaim:
             claimName: qbittorrent-config
         - name: downloads
-          persistentVolumeClaim:
-            claimName: qbittorrent-downloads
+          nfs:
+            server: 192.168.11.31
+            path: /mnt/nfs/media
         - name: qbittorrent-config-seed
           secret:
             secretName: qbittorrent-config

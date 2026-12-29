@@ -53,7 +53,7 @@ All workloads must support **arm64** and fit the Raspberry Pi 4 agents.
 | App | URL | Source | Namespace | Notes |
 |---|---|---|---|---|
 | Argo CD | https://argocd.malloc.es | Official Argo CD Helm chart | `argocd` | Manages itself via root app; GitHub SSO |
-| qBittorrent | https://qbittorrent.malloc.es | Kustomize | `qbittorrent` | Downloads on local-path; config Secret via SOPS/KSOPS |
+| qBittorrent | https://qbittorrent.malloc.es | Kustomize | `qbittorrent` | Downloads on NFS (`192.168.11.31:/mnt/nfs/media`); config Secret via SOPS/KSOPS |
 | Linkwarden | https://linkwarden.malloc.es | Kustomize | `linkwarden` | Dedicated PostgreSQL |
 | Nextcloud | https://nextcloud.malloc.es | Official Nextcloud Helm chart | `nextcloud` | Dedicated PostgreSQL; data on `local-path` |
 
