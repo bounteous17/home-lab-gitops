@@ -27,6 +27,15 @@ spec:
           replicaAutoBalance: best-effort
           storageMinimalAvailablePercentage: "10"
           storageOverProvisioningPercentage: "100"
+        ingress:
+          enabled: true
+          ingressClassName: traefik
+          host: longhorn.malloc.es
+          path: /
+          pathType: Prefix
+          tls: false
+          annotations:
+            traefik.ingress.kubernetes.io/router.entrypoints: web
   destination:
     server: https://kubernetes.default.svc
     namespace: longhorn-system

@@ -21,6 +21,7 @@ Replicated block storage for k3s PVCs, managed by Argo CD as the `longhorn` Appl
   ```yaml
   storageClassName: longhorn
   ```
+- The Longhorn UI is exposed at `https://longhorn.malloc.es` through NPM → Traefik (`longhorn-system` Ingress `longhorn-ingress`). The Longhorn UI has no built-in authentication; protect it with an NPM Access List and/or Basic Auth.
 
 ## Install
 
