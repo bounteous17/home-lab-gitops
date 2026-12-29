@@ -12,6 +12,10 @@ spec:
     helm:
       releaseName: longhorn
       valuesObject:
+        preUpgradeChecker:
+          # Argo CD cannot order this Helm pre-upgrade hook after the ServiceAccount
+          # is created; Longhorn documents disabling it for GitOps installs.
+          jobEnabled: false
         persistence:
           # Keep local-path as the default StorageClass; use storageClassName: longhorn explicitly.
           defaultClass: false
