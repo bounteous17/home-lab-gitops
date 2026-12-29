@@ -4,6 +4,11 @@
 # plain HTTP to Traefik on the k3s control-plane node (192.168.11.30:80).
 # Traefik routes by Host header to this Ingress, and argocd-server serves
 # plain HTTP internally because `server.insecure` is enabled.
+#
+# KSOPS is installed into argocd-repo-server from the viaductoss/ksops image
+# (linux/amd64 + linux/arm64) so Argo CD can decrypt SOPS/age-encrypted
+# manifests. The `sops-age` Secret must exist in the `argocd` namespace before
+# this release is installed; it is mounted at /etc/sops-age/keys.txt.
 
 global:
   domain: argocd.malloc.es
@@ -12,9 +17,40 @@ configs:
   cm:
     # External URL used for OAuth/Dex callbacks and generated links.
     url: https://argocd.malloc.es
+    # Required for KSOPS as a Kustomize exec/alpha plugin.
+    kustomize.buildOptions: "--enable-alpha-plugins --enable-exec"
   params:
     # NPM terminates TLS; argocd-server must not redirect to its own HTTPS.
     server.insecure: "true"
+
+repoServer:
+  env:
+    - name: SOPS_AGE_KEY_FILE
+      value: /etc/sops-age/keys.txt
+  volumes:
+    - name: custom-tools
+      emptyDir: {}
+    - name: sops-age
+      secret:
+        secretName: sops-age
+  initContainers:
+    - name: install-ksops
+      image: viaductoss/ksops:v4.5.1
+      imagePullPolicy: IfNotPresent
+      command: ["/usr/local/bin/ksops", "install", "--with-kustomize", "/custom-tools"]
+      volumeMounts:
+        - name: custom-tools
+          mountPath: /custom-tools
+  volumeMounts:
+    - name: custom-tools
+      mountPath: /usr/local/bin/kustomize
+      subPath: kustomize
+    - name: custom-tools
+      mountPath: /usr/local/bin/ksops
+      subPath: ksops
+    - name: sops-age
+      mountPath: /etc/sops-age
+      readOnly: true
 
 server:
   ingress:
