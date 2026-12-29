@@ -1,0 +1,4 @@
+creation_rules:
+  - path_regex: '(^|/)secrets/.*\.ya?ml$|\.sops\.ya?ml$'
+    encrypted_regex: '^(data|stringData)$'
+    age: age1flff8lysxyz8u4252d5y2at042a50frtqpz9awgcqrlln6gmyfasfge7ea

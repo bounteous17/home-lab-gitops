@@ -1,0 +1,23 @@
+apiVersion: v1
+kind: Secret
+metadata:
+    name: qbittorrent-config
+    namespace: qbittorrent
+type: Opaque
+stringData:
+    qBittorrent.conf: ENC[AES256_GCM,data:u0Y/P9Rr+3qLWJQSSkdxKfHapbdcweyw3L8+p1lFlvUDCVuspomJCciQWC2nGcQrdcWugzGzo9G2Pkrr1lsH0E9uSHr1E1wATnkt308ArZaF0OlJ4CUOFnUIFbjnMYO6k6LSqyweOz7Fw2UEJwWUeLUlHu+P85j1fpVbzkzl5lZMUmfvAH+uNe52ZRdx+XPRVgvS9TU1DANHZAOJFqay+P50QUbtnL/6VC4L0lJv2fdMHu/saXreDzmXyPIJQm148ZEENeiUXhPzeQfguwfEnO42CXpJ9nRDAGCVY1RVnOInmHPYH5QjYtDN2Le+PGA2E0HkP+RApmDWObBl2AimEYjNH95qw4C8Jmf0md3GyAzdkObeIG61ZHvd5rXbasA5H8iIgOZYhUvZbE0r7qWvIhkKZ0d7cwdu6NT+vM+SM4HuznASVE1tdjP7u1s=,iv:4Z/LzJI6v2SU0ZOElLOxQqlhONQW1/UmmMWlAZo+9tc=,tag:yMF8iy7m4MgDJoh4j/BA+w==,type:str]
+sops:
+    age:
+        - enc: |
+            -----BEGIN AGE ENCRYPTED FILE-----
+            YWdlLWVuY3J5cHRpb24ub3JnL3YxCi0+IFgyNTUxOSBOWThHMHE4Z1ZiSzhHdHA1
+            ZlpueWdJYXlvSFlwUmhKeFo2dVRlZXJnVUVzCkorNEg2L3dGRkp0SnJIazhnV01r
+            c2xFREVPcFRwMDg3OHdWWW1FMFJ1NjQKLS0tIGJGaDhtbUtMV0Z4cGY0dDVjTmF6
+            TXQ5c2dNcncxbGxvcW8wa3RablhLaFkKmWGOjneQUvU2W9dbHsx9FG595w+3As5/
+            MkOykR1orir6gBbqM0RC+us92hSTCdzizE6+gjB+V+Ynam7p6jWP6w==
+            -----END AGE ENCRYPTED FILE-----
+          recipient: age1flff8lysxyz8u4252d5y2at042a50frtqpz9awgcqrlln6gmyfasfge7ea
+    encrypted_regex: ^(data|stringData)$
+    lastmodified: "2026-12-29T08:50:09Z"
+    mac: ENC[AES256_GCM,data:hn3IUvfZB4eVCjW0CanAqmqLyLjoXw3HUv9TR2VE1191aS6GtJ4T5AcRzFZXYVExm8EujtFsu5snjiv5q78Uy4bdhzoVeWPx1wvQ4skgBxRMscTzGeSXJr/dKwX2EHdTy4mtKsJk4SWMmRxlaYXTwOZDKcNoXLUFrWrGa+4dRS4=,iv:y349DrEqJM1QynY+FEdUsNlIVW+PbkMjdRlRS72iRNM=,tag:X4fm0Sl0oNeJvu2OiJsG4g==,type:str]
+    version: 3.13.3

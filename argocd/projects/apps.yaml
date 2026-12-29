@@ -1,0 +1,20 @@
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: apps
+  namespace: argocd
+spec:
+  description: User workloads on the home-lab k3s cluster
+  sourceRepos:
+    - https://github.com/bounteous17/home-lab-k3s-argocd.git
+  destinations:
+    - server: https://kubernetes.default.svc
+      namespace: qbittorrent
+    - server: https://kubernetes.default.svc
+      namespace: linkwarden
+  clusterResourceWhitelist:
+    - group: ""
+      kind: Namespace
+  namespaceResourceWhitelist:
+    - group: "*"
+      kind: "*"

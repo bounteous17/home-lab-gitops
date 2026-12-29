@@ -1,0 +1,47 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: linkwarden
+  labels:
+    app.kubernetes.io/name: linkwarden
+    app.kubernetes.io/component: app
+spec:
+  selector:
+    app.kubernetes.io/name: linkwarden
+    app.kubernetes.io/component: app
+  ports:
+    - name: http
+      port: 3000
+      targetPort: http
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: linkwarden-postgres
+  labels:
+    app.kubernetes.io/name: linkwarden
+    app.kubernetes.io/component: postgres
+spec:
+  selector:
+    app.kubernetes.io/name: linkwarden
+    app.kubernetes.io/component: postgres
+  ports:
+    - name: postgres
+      port: 5432
+      targetPort: postgres
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: linkwarden-meilisearch
+  labels:
+    app.kubernetes.io/name: linkwarden
+    app.kubernetes.io/component: meilisearch
+spec:
+  selector:
+    app.kubernetes.io/name: linkwarden
+    app.kubernetes.io/component: meilisearch
+  ports:
+    - name: http
+      port: 7700
+      targetPort: http

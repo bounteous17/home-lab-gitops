@@ -1,0 +1,48 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: longhorn
+  namespace: argocd
+spec:
+  project: infra
+  source:
+    repoURL: https://charts.longhorn.io
+    chart: longhorn
+    targetRevision: 1.13.1
+    helm:
+      releaseName: longhorn
+      valuesObject:
+        preUpgradeChecker:
+          # Argo CD cannot order this Helm pre-upgrade hook after the ServiceAccount
+          # is created; Longhorn documents disabling it for GitOps installs.
+          jobEnabled: false
+        persistence:
+          # Keep local-path as the default StorageClass; use storageClassName: longhorn explicitly.
+          defaultClass: false
+          defaultClassReplicaCount: 2
+        defaultSettings:
+          defaultDataPath: /var/lib/longhorn
+          # Two SSD-backed Pi nodes (penguin, shark): 2 replicas tolerate one node loss.
+          defaultReplicaCount: "2"
+          replicaAutoBalance: best-effort
+          storageMinimalAvailablePercentage: "10"
+          storageOverProvisioningPercentage: "100"
+        ingress:
+          enabled: true
+          ingressClassName: traefik
+          host: longhorn.malloc.es
+          path: /
+          pathType: Prefix
+          tls: false
+          annotations:
+            traefik.ingress.kubernetes.io/router.entrypoints: web
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: longhorn-system
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+      - ServerSideApply=true
