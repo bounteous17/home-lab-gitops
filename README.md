@@ -16,6 +16,8 @@ repo does not duplicate them.
 > addresses below were re-checked against the Proxmox guest configs on that date; the rest of the snapshot is
 > unchanged.
 >
+> **Update 2026-12-29:** VM 103 (`nfs`) replication job `103-0` is active (`octopus` → `panda`, every 2 h), `FailCount` 0; `__replicate_*` snapshots exist on both nodes.
+>
 > **Update 2026-11-19:** CT 104 `jellyfin` deployed on `panda`; VM 103 `nfs` recorded (live state re-read).
 
 ## Cluster at a glance
@@ -27,7 +29,7 @@ repo does not duplicate them.
 | Software | Proxmox VE 9.2.2 on Debian 13 (trixie), kernel 7.0.2-6-pve, both nodes identical |
 | Quorum | 1 vote per node, 2 votes total, **no QDevice** configured |
 | Corosync | one link (`ring0`) on the LAN addresses above, `link_mode: passive`, `secauth: on` |
-| HA | enabled; 4 resources (`vm:100`, `vm:103`, `ct:101`, `ct:102`), all on `octopus`; no HA rules (groups); 3 ZFS replication jobs `octopus` → `panda` every 5 min (applied 2026-11-15; none for VM 103). **HIGH risk, see below** |
+| HA | enabled; 4 resources (`vm:100`, `vm:103`, `ct:101`, `ct:102`), all on `octopus`; no HA rules (groups); 4 ZFS replication jobs `octopus` → `panda`: `100-0`, `101-0`, `102-0` every 5 min and `103-0` every 2 h (verified 2026-12-29). **HIGH risk, see below** |
 | Guests | 2 VM + 3 LXC: VM 100, VM 103, CT 101, CT 102 on `octopus`; CT 104 `jellyfin` on `panda` (not yet HA-managed or replicated) |
 | Backups | 1 daily job (02:00, all guests) to the node-local `local` directory, retention `keep-weekly=1`, no off-site copy |
 | Subscription | none |
@@ -36,7 +38,8 @@ repo does not duplicate them.
 > **HIGH RISK: a single node failure takes all HA guests down, including the k3s control plane.**
 > The cluster has 2 votes and no QDevice. Losing `panda` makes `octopus` lose quorum and self-fence (watchdog),
 > and losing `octopus` leaves `panda` without quorum until it is forced by hand (`pvecm expected 1`). Replication
-> (applied 2026-11-15) now gives `panda` a copy of every guest disk, at most 5 minutes old. Details in
+> (applied 2026-11-15; VM 103 added 2026-12-29) now gives `panda` a copy of every guest disk, at most 5 minutes old
+> for VM 100/CT 101/CT 102 and at most 2 hours old for VM 103. Details in
 > [section 1](#quorum-design-and-what-it-means); the fix plan is in the [Roadmap](#roadmap).
 
 ```mermaid
@@ -95,12 +98,12 @@ Both nodes were installed around 2026-10-30; `octopus` joined the cluster on 202
 **Risk level: HIGH.** The cluster has exactly two votes and no QDevice. Consequences:
 
 - Losing **either** node leaves the other without quorum (`/etc/pve` becomes read-only, no HA actions possible).
-- All three HA resources live on `octopus`. With HA active on a node, the Proxmox watchdog resets that node when
+- All four HA resources live on `octopus`. With HA active on a node, the Proxmox watchdog resets that node when
   it loses quorum. So if `panda` dies or is cut off, `octopus` loses quorum and is expected to **fence itself,
-  taking all three guests down** until `panda` returns or quorum is forced by hand (`pvecm expected 1`).
-- If `octopus` dies, `panda` holds replicas of all three guests (since 2026-11-15) but has no quorum, so HA cannot
+  taking all four guests down** until `panda` returns or quorum is forced by hand (`pvecm expected 1`).
+- If `octopus` dies, `panda` holds replicas of all four guests (since 2026-11-15; VM 103 since 2026-12-29) but has no quorum, so HA cannot
   start them until quorum is forced by hand (`pvecm expected 1`).
-- Net effect: any single node failure still takes every HA guest down (reverse proxy, password manager and the k3s
+- Net effect: any single node failure still takes every HA guest down (reverse proxy, password manager, NFS media and the k3s
   control plane, so every k3s app too) until the node is repaired or the survivor is manually forced. Replication
   only means the forced path now has data to start from; a QDevice is still needed to make it automatic.
 
@@ -113,10 +116,9 @@ Both nodes were installed around 2026-10-30; `octopus` joined the cluster on 202
 | CRM master | `panda`; its local resource manager is idle (`wait_for_agent_lock`, nothing placed there) |
 | Balance | imbalance 0 |
 | Fencing | watchdog-based (default); watchdog device not inspected through the API |
-| Replication jobs | 3, applied 2026-11-15: `100-0`, `101-0`, `102-0`, `octopus` → `panda`, schedule `*/5`, all enabled, `FailCount` 0 |
+| Replication jobs | 4, `octopus` → `panda`, all enabled, `FailCount` 0 (verified 2026-12-29): `100-0`, `101-0`, `102-0` schedule `*/5`; `103-0` schedule `*/2:00` |
 
-Storage is node-local ZFS, replicated to `panda` every 5 minutes (first full syncs took 235 s for VM 100, 282 s for
-CT 101 and 176 s for CT 102, while the nodes were still on a 100 Mbit/s port; incremental runs take about 2.3 to 2.5 s). HA can now start a guest on `panda` from its
+Storage is node-local ZFS, replicated to `panda`: `100-0`, `101-0`, `102-0` every 5 minutes (first full syncs took 235 s for VM 100, 282 s for CT 101 and 176 s for CT 102, while the nodes were still on a 100 Mbit/s port; incremental runs take about 2.3 to 2.5 s) and VM 103 every 2 hours (`103-0`, `rpool/data` OS disk and `mpool` data disk; last sync 2026-12-29 12:00, next 14:00, `FailCount` 0). HA can now start a guest on `panda` from its
 last replica, but **without a QDevice that only happens after quorum is forced by hand** (`pvecm expected 1`), and if
 `panda` dies `octopus` still self-fences.
 
@@ -139,8 +141,8 @@ last replica, but **without a QDevice that only happens after quorum is forced b
   After that, each node has only its 256 GB SSD. *Plan changed 2026-11-15:* the SSDs stay in the nodes. Both were
   wiped and now hold a ZFS pool `mpool` (ONLINE, 888 GiB, empty, ashift 12, lz4), added as thin-provisioned storage
   `mpool` on both nodes *(operator; inspected read-only over SSH)*. `autotrim` is on for both (fixed on
-  `octopus` the same day). The NFS VM on it (VM 103) now exists (see section 6); it is HA-managed but **not yet
-  replicated**.
+  `octopus` the same day). The NFS VM on it (VM 103) now exists (see section 6); it is HA-managed and replicated
+  (`103-0`, `octopus` → `panda`, every 2 h; verified 2026-12-29).
 
 **NFS media mount (2026-11-19).** VM 103 serves NFSv4 only, export `192.168.11.31:/mnt/nfs/media`. Both nodes mount
 it read-only at `/mnt/media` (an unprivileged LXC cannot mount NFS, so guests get a bind mount). `/etc/fstab`, same on
@@ -237,8 +239,8 @@ All on `panda`. Access to the CT is `pct enter 104` (no root password or SSH key
    saving into media folders off. To watch the GPU: `apt install intel-gpu-tools` on the node, then `intel_gpu_top`
    (not installed).
 
-**Still to do:** HA resource and replication job for `ct:104`, replication for VM 103 (until then a node failure
-loses the container disk or the library), the NPM proxy host `jellyfin.begoodguys.ovh` to `192.168.11.12:8096` with
+**Still to do:** HA resource and replication job for `ct:104` (until then a node failure loses the container disk;
+VM 103 is already replicated every 2 h), the NPM proxy host `jellyfin.begoodguys.ovh` to `192.168.11.12:8096` with
 websockets on, a decision on public exposure, a restore test.
 
 **Vaultwarden configuration:** Docker Compose project in `/opt/vaultwarden` inside CT 102
@@ -294,9 +296,10 @@ Observations only; nothing was changed.
 
 1. **HIGH: two-node cluster without QDevice, with HA active.** A single node failure takes all HA guests down,
    including the k3s control plane (section 1). A QDevice gives the third vote; see the [Roadmap](#roadmap).
-2. **HA failover still needs quorum.** ZFS replication `octopus → panda` is applied (2026-11-15), so `panda` has a
-   recent copy of every HA guest, but without a QDevice a node failure leaves the survivor without quorum, so HA
-   does not act on its own (see the [failover plan](#failover-and-recovery-plan)).
+2. **HA failover still needs quorum.** ZFS replication `octopus → panda` is applied for all four HA guests
+   (`100-0`, `101-0`, `102-0` every 5 min; `103-0` every 2 h, since 2026-12-29), so `panda` has a recent copy of
+   every HA guest, but without a QDevice a node failure leaves the survivor without quorum, so HA does not act on
+   its own (see the [failover plan](#failover-and-recovery-plan)).
 3. **All guests on one node.** `panda` is idle (0.5 % CPU, 26 % RAM). Spreading guests, or replicating to it, uses it.
 4. **Backups live on the same disk and pool as the guests**, with no pruning (`keep-all`) and no off-site copy.
    Typical baseline: retention (e.g. keep-daily 7, weekly 4, monthly 3), a second target (the idle 960 GB SSD, a
@@ -328,19 +331,20 @@ Planned by the operator; only item 2 (ZFS replication) is applied, the rest does
 
 1. **QDevice** on an always-on device, e.g. one of the Raspberry Pis (it already stays up after a power outage),
    giving 3 votes so one node can fail without losing quorum.
-2. **ZFS replication `octopus` ↔ `panda`** for every HA guest (storage names already match, `local-zfs`), on a
-   short schedule, so HA can restart a guest on the surviving node. **Applied 2026-11-15**: 3 jobs `octopus` →
-   `panda` every 5 min, `FailCount` 0.
+2. **ZFS replication `octopus` → `panda`** for every HA guest (storage names already match, `local-zfs`), on a
+   short schedule, so HA can restart a guest on the surviving node. **Applied 2026-11-15:** `100-0`, `101-0`,
+   `102-0` every 5 min; VM 103 added later (`103-0` every 2 h, verified 2026-12-29); all enabled, `FailCount` 0.
 3. **Spread guests across both nodes** (today all run on `octopus`) so one node failure affects half the guests.
 
 **Storage**
 
 4. **NFS storage on the 960 GB Kingston SSDs.** Originally the SSDs were to be removed and moved into an external
    NFS storage. *Changed 2026-11-15:* they stay in the nodes and back a **Debian NFS VM** (vmid 103,
-   `192.168.11.31`; OS disk on `local-zfs`, data disk on the ZFS "media pool" `mpool`), replicated `panda` →
-   `octopus`, with HA. It serves one export, `/mnt/nfs/media`, for `immich` and `jellyfin` only; it is **not** a
-   backup target (see Step 4 of the failover plan). *Status 2026-11-19:* the VM is built and HA-managed, and
-   `jellyfin` reads the export; **replication of VM 103 is still missing** and its installer ISO is still attached.
+   `192.168.11.31`; OS disk on `local-zfs`, data disk on the ZFS "media pool" `mpool`), replicated `octopus` →
+   `panda`, with HA. It serves one export, `/mnt/nfs/media`, for `immich` and `jellyfin` only; it is **not** a
+   backup target (see Step 4 of the failover plan). *Status 2026-12-29:* the VM is built, HA-managed and
+   replicated (`103-0`, every 2 h; both `rpool/data` and `mpool` disks; last sync 12:00, `FailCount` 0);
+   `jellyfin` reads the export; installer ISO still attached.
 
 **Backups**
 
@@ -364,10 +368,11 @@ Planned by the operator; only item 2 (ZFS replication) is applied, the rest does
 
 ## Failover and recovery plan
 
-Detail for Roadmap items 1 to 3. **Step 2 (ZFS replication) is applied (2026-11-15); Steps 1, 3 and 4 are still
-planned.** Verified live on 2026-11-15 after Step 2: `pvesr status` shows 3 enabled jobs with `FailCount` 0,
-`__replicate_*` snapshots exist on both nodes, the cluster is still quorate with 2 votes and no QDevice, and
-`ha-manager status` still shows `ct:101`, `ct:102` and `vm:100` started on `octopus`.
+Detail for Roadmap items 1 to 3. **Step 2 (ZFS replication) is applied (2026-11-15; VM 103 added 2026-12-29);
+Steps 1, 3 and 4 are still planned.** Verified live on 2026-12-29: `pvesr status` shows 4 enabled jobs with
+`FailCount` 0 (`100-0`, `101-0`, `102-0` every 5 min; `103-0` every 2 h), `__replicate_*` snapshots exist on both
+nodes, the cluster is still quorate with 2 votes and no QDevice, and `ha-manager status` shows `ct:101`, `ct:102`,
+`vm:100` and `vm:103` started on `octopus`.
 
 Goal: when one node dies, the survivor restarts every HA guest with at most one replication interval of data
 loss. Backups cover what replication cannot (corruption, deletion, losing both nodes).
@@ -375,11 +380,11 @@ loss. Backups cover what replication cannot (corruption, deletion, losing both n
 | Layer | Protects against | Data loss (RPO) | Mechanism |
 |---|---|---|---|
 | QDevice | The survivor losing quorum | none (enables the rest) | Third corosync vote on a Raspberry Pi |
-| ZFS replication | One node dying | replication interval (proposed 5 min) | `pvesr` job per guest, `octopus` to `panda` |
+| ZFS replication | One node dying | replication interval (5 min for VM 100/CT 101/CT 102; 2 h for VM 103) | `pvesr` job per guest, `octopus` to `panda` |
 | `vzdump` backups | Corruption, deletion, both nodes lost | up to 24 h (daily job) | Existing backup job, with retention (see [Backups](#4-backups)) |
 | Off-site copy | Site loss | per copy schedule | Roadmap, "Later" |
 
-Replication is **not** a backup: it copies a bad write or a deletion to the other node within minutes.
+Replication is **not** a backup: it copies a bad write or a deletion to the other node within the replication interval (minutes, or up to 2 h for VM 103).
 
 ### Step 1: QDevice
 
@@ -390,14 +395,15 @@ Replication is **not** a backup: it copies a bad write or a deletion to the othe
 
 The Pi must stay on the UPS and keep a fixed address (see the range plan in the briefing).
 
-### Step 2: ZFS replication (applied 2026-11-15)
+### Step 2: ZFS replication (applied 2026-11-15; VM 103 added 2026-12-29)
 
-One job per HA guest, source `octopus`, target `panda`, schedule `*/5`:
+One job per HA guest, source `octopus`, target `panda`. `100-0`, `101-0`, `102-0` run every 5 minutes; `103-0` runs every 2 hours:
 
 ```
 pvesr create-local-job 100-0 panda --schedule '*/5'
 pvesr create-local-job 101-0 panda --schedule '*/5'
 pvesr create-local-job 102-0 panda --schedule '*/5'
+pvesr create-local-job 103-0 panda --schedule '*/2:00'
 ```
 
 (run on `octopus`; the `<vmid>-<n>` job id is the guest plus a per-guest counter.)
@@ -416,15 +422,16 @@ pvesr create-local-job 102-0 panda --schedule '*/5'
   `pvesr status` (`FailCount` must be 0).
 - Optional `--rate <MB/s>` throttle; not needed for the small incremental runs on the LAN.
 
-Result, created one at a time on `octopus` (CT 102, then CT 101, then VM 100), guests running throughout:
+Result, created one at a time on `octopus` (CT 102, then CT 101, then VM 100; VM 103 (`103-0`) added 2026-12-29), guests running throughout:
 
 | Job | First full sync | Incremental run | `FailCount` |
 |---|---|---|---|
 | `102-0` (CT 102) | 176 s | 2.5 s | 0 |
 | `101-0` (CT 101) | 282 s | 2.5 s | 0 |
 | `100-0` (VM 100) | 235 s | 2.3 s | 0 |
+| `103-0` (VM 103) | — (not recorded) | 3.3 s | 0 |
 
-`panda`'s `rpool/data` now holds the three guest datasets (5.09 GiB, 221 GiB still free) with one
+`panda`'s `rpool/data` now holds the four guest datasets (including VM 103's OS disk) plus VM 103's `mpool` data disk, with one
 `__replicate_<jobid>_<time>__` snapshot each, matching `octopus`. The first syncs were slow for the amount of data
 (about 1 GiB in roughly 3 minutes) because the nodes were connected through a 100 Mbit/s port at the time. The
 operator has since moved them to 1 Gbit/s ports, so a recreated job should full-sync several times faster (not
@@ -458,8 +465,8 @@ after the HA timeout, and HA starts the guests from their last replica. Check `h
 **B0. `octopus` dies today (Step 2 applied, no QDevice).** `panda` has the replicas but no quorum, so quorum has to
 be forced by hand:
 1. Confirm `octopus` is really off (power, not just network), or forcing quorum risks split-brain.
-2. On `panda`: `pvecm expected 1`. `/etc/pve` becomes writable and HA can start the three guests from their last
-   replica (at most 5 minutes old). Check `ha-manager status`, then the guests.
+2. On `panda`: `pvecm expected 1`. `/etc/pve` becomes writable and HA can start the four guests from their last
+   replica (at most 5 minutes old for VM 100/CT 101/CT 102; at most 2 h old for VM 103). Check `ha-manager status`, then the guests.
 3. If HA does not start a guest, check `pvesr status` for its last `LastSync`, and fall back to B below.
 4. When `octopus` is repaired and rejoins, check `pvecm status` shows 2 nodes and 2 expected votes, and that
    replication reversed (`pvesr status`, `FailCount` 0). If `panda` dies instead, `octopus` self-fences and needs
@@ -481,8 +488,8 @@ be forced by hand:
 | When | Test | Expected |
 |---|---|---|
 | After Step 1 | Stop one node on purpose | The other stays quorate (`pvecm status`) |
-| After Step 2 (done 2026-11-15) | `pvesr status` | `LastSync` recent, `FailCount` 0 for all three jobs (observed) |
-| After Steps 1 and 2 | Planned shutdown of `octopus` | HA starts all three guests on `panda` |
+| After Step 2 (verified 2026-12-29) | `pvesr status` | `LastSync` recent, `FailCount` 0 for all four jobs (observed) |
+| After Steps 1 and 2 | Planned shutdown of `octopus` | HA starts all four guests on `panda` |
 | After Step 4 | Restore one LXC and the VM to a spare vmid | Guests boot and data is intact |
 
 Every step changes the live cluster, so each one needs the operator's explicit approval (briefing `AGENTS.md`,
