@@ -10,6 +10,8 @@ spec:
   destinations:
     - server: https://kubernetes.default.svc
       namespace: qbittorrent
+    - server: https://kubernetes.default.svc
+      namespace: linkwarden
   clusterResourceWhitelist:
     - group: ""
       kind: Namespace
