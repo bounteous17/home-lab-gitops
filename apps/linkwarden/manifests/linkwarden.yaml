@@ -50,6 +50,10 @@ spec:
                 secretKeyRef:
                   name: linkwarden-secrets
                   key: MEILI_MASTER_KEY
+            - name: NEXT_PUBLIC_DISABLE_REGISTRATION
+              value: "true"
+            - name: DISABLE_NEW_SSO_USERS
+              value: "true"
           ports:
             - name: http
               containerPort: 3000
