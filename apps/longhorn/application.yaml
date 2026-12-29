@@ -1,0 +1,35 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: longhorn
+  namespace: argocd
+spec:
+  project: infra
+  source:
+    repoURL: https://charts.longhorn.io
+    chart: longhorn
+    targetRevision: 1.13.1
+    helm:
+      releaseName: longhorn
+      valuesObject:
+        persistence:
+          # Keep local-path as the default StorageClass; use storageClassName: longhorn explicitly.
+          defaultClass: false
+          defaultClassReplicaCount: 2
+        defaultSettings:
+          defaultDataPath: /var/lib/longhorn
+          # Two SSD-backed Pi nodes (penguin, shark): 2 replicas tolerate one node loss.
+          defaultReplicaCount: "2"
+          replicaAutoBalance: best-effort
+          storageMinimalAvailablePercentage: "10"
+          storageOverProvisioningPercentage: "100"
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: longhorn-system
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+      - ServerSideApply=true
