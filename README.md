@@ -8,14 +8,12 @@ security) start in [`docs/`](docs/README.md). For how to work in this repo (and 
 
 ## Directories
 
-| Directory | Owns | Status |
-|---|---|---|
-| [`docs/`](docs/README.md) | Lab-wide facts: CIDR/network plan, `*.begoodguys.ovh` catalog, hardware, energy, security | docs |
-| [`mikrotik/`](mikrotik/README.md) | MikroTik RB2011 gateway: interfaces, DHCP, DNS, firewall/NAT, WireGuard | docs (Terraform planned) |
-| [`proxmox/`](proxmox/README.md) | Proxmox VE cluster (`panda`, `octopus`): nodes, HA, storage, backups, guests | docs (Ansible planned) |
-| [`k3s/`](k3s/README.md) | k3s cluster provisioning: control-plane VM + Raspberry Pi agents | inventory (playbooks planned) |
-| [`argocd/`](argocd/README.md) | Workloads on k3s, deployed GitOps-style with Argo CD | live |
-| [`os/`](os/README.md) | OS patching + safe shutdown/reboot for every host | planned |
+- [`docs/`](docs/README.md) — Lab-wide facts: CIDR/network plan, `*.begoodguys.ovh` catalog, hardware, energy, security (docs)
+- [`mikrotik/`](mikrotik/README.md) — MikroTik RB2011 gateway: interfaces, DHCP, DNS, firewall/NAT, WireGuard (docs (Terraform planned))
+- [`proxmox/`](proxmox/README.md) — Proxmox VE cluster (`panda`, `octopus`): nodes, HA, storage, backups, guests (docs (Ansible planned))
+- [`k3s/`](k3s/README.md) — k3s cluster provisioning: control-plane VM + Raspberry Pi agents (inventory (playbooks planned))
+- [`argocd/`](argocd/README.md) — Workloads on k3s, deployed GitOps-style with Argo CD (live)
+- [`os/`](os/README.md) — OS patching + safe shutdown/reboot for every host (planned)
 
 ## Secrets
 
